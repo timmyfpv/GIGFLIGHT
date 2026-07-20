@@ -59,6 +59,12 @@ ifneq ($(strip $(EXST_ADJUST_VMA)),)
 EXST = yes
 endif
 
+# Optional power-loss-safe redundant config storage.
+CONFIG_STORAGE_REDUNDANT := $(call pp_def_value,$(CONFIG_HEADER_FILE),FC_CONFIG_STORAGE_REDUNDANT)
+ifneq ($(strip $(CONFIG_STORAGE_REDUNDANT)),)
+TARGET_FLAGS += -DUSE_REDUNDANT_CONFIG
+endif
+
 else #exists
 $(error `$(CONFIG_HEADER_FILE)` not found. Have you hydrated configuration using: 'make configs'?)
 endif #CONFIG_HEADER_FILE exists

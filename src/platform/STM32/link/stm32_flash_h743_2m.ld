@@ -32,14 +32,22 @@ ENTRY(Reset_Handler)
 0x08000000 to 0x0801FFFF  128K isr vector, startup code,
 0x08020000 to 0x0803FFFF  128K config,                  // FLASH_Sector_1
 0x08040000 to 0x081FFFFF 1792K firmware,
+
+Redundant config builds define __redundant_config_storage and reserve:
+0x08020000 to 0x0805FFFF  256K config,                  // FLASH_Sectors_1_2
+0x08060000 to 0x081FFFFF 1664K firmware,
 */
+
+FLASH_CONFIG_LENGTH = DEFINED(__redundant_config_storage) ? 256K : 128K;
+FLASH1_ORIGIN = 0x08020000 + FLASH_CONFIG_LENGTH;
+FLASH1_LENGTH = 2048K - 128K - FLASH_CONFIG_LENGTH;
 
 /* Specify the memory areas */
 MEMORY
 {
     FLASH (rx)        : ORIGIN = 0x08000000, LENGTH = 128K
-    FLASH_CONFIG (r)  : ORIGIN = 0x08020000, LENGTH = 128K
-    FLASH1 (rx)       : ORIGIN = 0x08040000, LENGTH = 1792K
+    FLASH_CONFIG (r)  : ORIGIN = 0x08020000, LENGTH = FLASH_CONFIG_LENGTH
+    FLASH1 (rx)       : ORIGIN = FLASH1_ORIGIN, LENGTH = FLASH1_LENGTH
 
     ITCM_RAM (rwx)    : ORIGIN = 0x00000000, LENGTH = 64K
     DTCM_RAM (rwx)    : ORIGIN = 0x20000000, LENGTH = 128K

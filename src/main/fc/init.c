@@ -393,6 +393,8 @@ void initPhase1(void)
 
     if (!readSuccess || !isEEPROMVersionValid() || strncasecmp(systemConfig()->boardIdentifier, TARGET_BOARD_IDENTIFIER, sizeof(TARGET_BOARD_IDENTIFIER))) {
         resetEEPROM();
+    } else if (!isEEPROMUsingRedundantConfig() || !isEEPROMRedundancyHealthy()) {
+        writeUnmodifiedConfigToEEPROM();
     }
 
     systemState |= SYSTEM_STATE_CONFIG_LOADED;

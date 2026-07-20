@@ -46,6 +46,83 @@
 
 static uint16_t eepromConfigSize;
 
+#if defined(USE_REDUNDANT_CONFIG) && defined(CONFIG_IN_FLASH)
+#define CONFIG_SLOT_COUNT          2
+#define CONFIG_SLOT_TRAILER_MAGIC  0x43464752U // "RGFC" little-endian
+#define CONFIG_SLOT_TRAILER_VERSION 1
+
+typedef struct {
+    uint32_t magic;
+    uint16_t version;
+    uint16_t size;
+    uint32_t sequence;
+    uint32_t configSize;
+    uint16_t crc;
+    uint16_t reserved;
+} PG_PACKED configSlotTrailer_t;
+
+STATIC_ASSERT(sizeof(configSlotTrailer_t) <= CONFIG_STREAMER_BUFFER_SIZE, config_slot_trailer_too_large);
+
+static const uint8_t *activeConfigStart = (const uint8_t *)&__config_start;
+static const uint8_t *activeConfigEnd = (const uint8_t *)&__config_end;
+static int activeConfigSlot = -1;
+static uint32_t activeConfigSequence = 0;
+static bool activeConfigIsRedundant = false;
+
+static void selectEEPROMConfig(void);
+static bool redundantConfigSlotIsValid(int slot, uint16_t *configSize, uint32_t *sequence);
+
+static size_t configStorageSize(void)
+{
+    return (const uint8_t *)&__config_end - (const uint8_t *)&__config_start;
+}
+
+static bool redundantConfigStorageUsable(void)
+{
+    return configStorageSize() >= (FLASH_PAGE_SIZE * CONFIG_SLOT_COUNT);
+}
+
+static size_t redundantConfigSlotSize(void)
+{
+    return FLASH_PAGE_SIZE;
+}
+
+static uintptr_t redundantConfigSlotAddress(int slot)
+{
+    return (uintptr_t)&__config_start + ((uintptr_t)slot * redundantConfigSlotSize());
+}
+
+static uintptr_t redundantConfigTrailerAddress(int slot)
+{
+    return redundantConfigSlotAddress(slot) + redundantConfigSlotSize() - CONFIG_STREAMER_BUFFER_SIZE;
+}
+
+static const uint8_t *configReadStart(void)
+{
+    return activeConfigStart;
+}
+
+static const uint8_t *configReadEnd(void)
+{
+    return activeConfigEnd;
+}
+
+static uint16_t configSlotTrailerCrc(const configSlotTrailer_t *trailer)
+{
+    return crc16_ccitt_update(0xFFFF, trailer, offsetof(configSlotTrailer_t, crc));
+}
+#else
+static const uint8_t *configReadStart(void)
+{
+    return (const uint8_t *)&__config_start;
+}
+
+static const uint8_t *configReadEnd(void)
+{
+    return (const uint8_t *)&__config_end;
+}
+#endif
+
 typedef enum {
     CR_CLASSICATION_SYSTEM   = 0,
     CR_CLASSICATION_PROFILE_LAST = CR_CLASSICATION_SYSTEM,
@@ -315,12 +392,15 @@ void initEEPROM(void)
         failureMode(FAILURE_SDCARD_READ_FAILED);
     }
 #endif
+
+#if defined(USE_REDUNDANT_CONFIG) && defined(CONFIG_IN_FLASH)
+    selectEEPROMConfig();
+#endif
 }
 
-bool isEEPROMVersionValid(void)
+static bool isEEPROMVersionValidAt(const uint8_t *start)
 {
-    const uint8_t *p = (const uint8_t*)&__config_start;
-    const configHeader_t *header = (const configHeader_t *)p;
+    const configHeader_t *header = (const configHeader_t *)start;
 
     if (header->eepromConfigVersion != EEPROM_CONF_VERSION) {
         return false;
@@ -329,10 +409,15 @@ bool isEEPROMVersionValid(void)
     return true;
 }
 
-// Scan the EEPROM config. Returns true if the config is valid.
-bool isEEPROMStructureValid(void)
+bool isEEPROMVersionValid(void)
 {
-    const uint8_t *p = (const uint8_t*)&__config_start;
+    return isEEPROMVersionValidAt(configReadStart());
+}
+
+// Scan the EEPROM config. Returns true if the config is valid.
+static bool isEEPROMStructureValidAt(const uint8_t *start, const uint8_t *end, uint16_t *configSize)
+{
+    const uint8_t *p = start;
     const configHeader_t *header = (const configHeader_t *)p;
 
     if (header->magic_be != 0xBE) {
@@ -350,7 +435,7 @@ bool isEEPROMStructureValid(void)
             // Found the end.  Stop scanning.
             break;
         }
-        if (p + record->size >= (const uint8_t*)&__config_end
+        if (p + record->size >= end
             || record->size < sizeof(*record)) {
             // Too big or too small.
             return false;
@@ -368,13 +453,149 @@ bool isEEPROMStructureValid(void)
     // include stored CRC in the CRC calculation
     const uint16_t *storedCrc = (const uint16_t *)p;
     crc = crc16_ccitt_update(crc, storedCrc, sizeof(*storedCrc));
-    p += sizeof(storedCrc);
+    p += sizeof(*storedCrc);
 
-    eepromConfigSize = p - (const uint8_t*)&__config_start;
+    if (configSize) {
+        *configSize = p - start;
+    }
 
     // CRC has the property that if the CRC itself is included in the calculation the resulting CRC will have constant value
     return crc == CRC_CHECK_VALUE;
 }
+
+bool isEEPROMStructureValid(void)
+{
+    return isEEPROMStructureValidAt(configReadStart(), configReadEnd(), &eepromConfigSize);
+}
+
+bool isEEPROMUsingRedundantConfig(void)
+{
+#if defined(USE_REDUNDANT_CONFIG) && defined(CONFIG_IN_FLASH)
+    return activeConfigIsRedundant || !redundantConfigStorageUsable();
+#else
+    return true;
+#endif
+}
+
+bool isEEPROMRedundancyHealthy(void)
+{
+#if defined(USE_REDUNDANT_CONFIG) && defined(CONFIG_IN_FLASH)
+    if (!redundantConfigStorageUsable()) {
+        return true;
+    }
+
+    for (int slot = 0; slot < CONFIG_SLOT_COUNT; slot++) {
+        uint32_t sequence = 0;
+        if (!redundantConfigSlotIsValid(slot, NULL, &sequence) || sequence != activeConfigSequence) {
+            return false;
+        }
+    }
+#endif
+
+    return true;
+}
+
+#if defined(USE_REDUNDANT_CONFIG) && defined(CONFIG_IN_FLASH)
+static bool isSequenceNewer(uint32_t candidate, uint32_t current)
+{
+    return (int32_t)(candidate - current) > 0;
+}
+
+static bool redundantConfigSlotIsValid(int slot, uint16_t *configSize, uint32_t *sequence)
+{
+    const configSlotTrailer_t *trailer = (const configSlotTrailer_t *)redundantConfigTrailerAddress(slot);
+    if (trailer->magic != CONFIG_SLOT_TRAILER_MAGIC
+        || trailer->version != CONFIG_SLOT_TRAILER_VERSION
+        || trailer->size != sizeof(*trailer)
+        || trailer->sequence == 0
+        || trailer->crc != configSlotTrailerCrc(trailer)) {
+        return false;
+    }
+
+    uint16_t slotConfigSize = 0;
+    const uint8_t *slotStart = (const uint8_t *)redundantConfigSlotAddress(slot);
+    const uint8_t *slotEnd = (const uint8_t *)redundantConfigTrailerAddress(slot);
+    if (!isEEPROMStructureValidAt(slotStart, slotEnd, &slotConfigSize)) {
+        return false;
+    }
+
+    if (trailer->configSize != slotConfigSize) {
+        return false;
+    }
+
+    if (configSize) {
+        *configSize = slotConfigSize;
+    }
+    if (sequence) {
+        *sequence = trailer->sequence;
+    }
+
+    return true;
+}
+
+static void activateRedundantConfigSlot(int slot, uint16_t configSize, uint32_t sequence)
+{
+    activeConfigStart = (const uint8_t *)redundantConfigSlotAddress(slot);
+    activeConfigEnd = (const uint8_t *)redundantConfigTrailerAddress(slot);
+    activeConfigSlot = slot;
+    activeConfigSequence = sequence;
+    activeConfigIsRedundant = true;
+    eepromConfigSize = configSize;
+}
+
+static void activateLegacyConfig(uint16_t configSize)
+{
+    activeConfigStart = (const uint8_t *)&__config_start;
+    activeConfigEnd = (const uint8_t *)redundantConfigSlotAddress(1);
+    activeConfigSlot = -1;
+    activeConfigSequence = 0;
+    activeConfigIsRedundant = false;
+    eepromConfigSize = configSize;
+}
+
+static void selectEEPROMConfig(void)
+{
+    activeConfigStart = (const uint8_t *)&__config_start;
+    activeConfigEnd = (const uint8_t *)&__config_end;
+    activeConfigSlot = -1;
+    activeConfigSequence = 0;
+    activeConfigIsRedundant = false;
+
+    if (!redundantConfigStorageUsable()) {
+        return;
+    }
+
+    int bestSlot = -1;
+    uint16_t bestConfigSize = 0;
+    uint32_t bestSequence = 0;
+
+    for (int slot = 0; slot < CONFIG_SLOT_COUNT; slot++) {
+        uint16_t slotConfigSize = 0;
+        uint32_t slotSequence = 0;
+        if (!redundantConfigSlotIsValid(slot, &slotConfigSize, &slotSequence)) {
+            continue;
+        }
+
+        if (bestSlot < 0 || isSequenceNewer(slotSequence, bestSequence)) {
+            bestSlot = slot;
+            bestConfigSize = slotConfigSize;
+            bestSequence = slotSequence;
+        }
+    }
+
+    if (bestSlot >= 0) {
+        activateRedundantConfigSlot(bestSlot, bestConfigSize, bestSequence);
+        return;
+    }
+
+    uint16_t legacyConfigSize = 0;
+    const uint8_t *legacyStart = (const uint8_t *)&__config_start;
+    const uint8_t *legacyEnd = (const uint8_t *)redundantConfigSlotAddress(1);
+    if (isEEPROMStructureValidAt(legacyStart, legacyEnd, &legacyConfigSize)) {
+        activateLegacyConfig(legacyConfigSize);
+    }
+}
+#endif
 
 uint16_t getEEPROMConfigSize(void)
 {
@@ -383,6 +604,11 @@ uint16_t getEEPROMConfigSize(void)
 
 size_t getEEPROMStorageSize(void)
 {
+#if defined(USE_REDUNDANT_CONFIG) && defined(CONFIG_IN_FLASH)
+    if (redundantConfigStorageUsable()) {
+        return redundantConfigSlotSize() - CONFIG_STREAMER_BUFFER_SIZE;
+    }
+#endif
 #if defined(CONFIG_IN_EXTERNAL_FLASH) || defined(CONFIG_IN_MEMORY_MAPPED_FLASH)
 
     const flashPartition_t *flashPartition = flashPartitionFindByType(FLASH_PARTITION_TYPE_CONFIG);
@@ -400,12 +626,12 @@ size_t getEEPROMStorageSize(void)
 // this function assumes that EEPROM content is valid
 static const configRecord_t *findEEPROM(const pgRegistry_t *reg, configRecordFlags_e classification)
 {
-    const uint8_t *p = (const uint8_t*)&__config_start;
+    const uint8_t *p = configReadStart();
     p += sizeof(configHeader_t);             // skip header
     while (true) {
         const configRecord_t *record = (const configRecord_t *)p;
         if (record->size == 0
-            || p + record->size >= (const uint8_t*)&__config_end
+            || p + record->size >= configReadEnd()
             || record->size < sizeof(*record))
             break;
         if (pgN(reg) == record->pgn
@@ -442,9 +668,94 @@ bool loadEEPROM(void)
     return success;
 }
 
+static size_t calculateEEPROMPayloadSize(void)
+{
+    size_t payloadSize = sizeof(configHeader_t);
+
+    PG_FOREACH(reg) {
+        payloadSize += sizeof(configRecord_t) + pgSize(reg);
+    }
+
+    payloadSize += sizeof(configFooter_t) + sizeof(uint16_t);
+
+    return payloadSize;
+}
+
+#if defined(USE_REDUNDANT_CONFIG) && defined(CONFIG_IN_FLASH)
+static int redundantConfigWriteSlot(void)
+{
+    if (activeConfigSlot < 0) {
+        return 1;
+    }
+
+    if (activeConfigSlot == 0) {
+        return 1;
+    }
+
+    return 0;
+}
+
+static uint32_t redundantConfigNextSequence(void)
+{
+    uint32_t sequence = activeConfigSequence + 1;
+    if (sequence == 0) {
+        sequence = 1;
+    }
+
+    return sequence;
+}
+
+static bool writeRedundantConfigTrailer(int slot, uint32_t payloadSize, uint32_t sequence)
+{
+    configSlotTrailer_t trailer = {
+        .magic = CONFIG_SLOT_TRAILER_MAGIC,
+        .version = CONFIG_SLOT_TRAILER_VERSION,
+        .size = sizeof(configSlotTrailer_t),
+        .sequence = sequence,
+        .configSize = payloadSize,
+        .crc = 0,
+        .reserved = 0,
+    };
+    trailer.crc = configSlotTrailerCrc(&trailer);
+
+    config_streamer_t streamer;
+    config_streamer_init(&streamer);
+    config_streamer_start(&streamer, redundantConfigTrailerAddress(slot), CONFIG_STREAMER_BUFFER_SIZE);
+    config_streamer_write(&streamer, (uint8_t *)&trailer, sizeof(trailer));
+    config_streamer_flush(&streamer);
+
+    return config_streamer_finish(&streamer) == CONFIG_RESULT_SUCCESS;
+}
+
+static bool activateWrittenRedundantConfigSlot(int slot)
+{
+    uint16_t configSize = 0;
+    uint32_t sequence = 0;
+    if (!redundantConfigSlotIsValid(slot, &configSize, &sequence)) {
+        return false;
+    }
+
+    activateRedundantConfigSlot(slot, configSize, sequence);
+
+    return true;
+}
+#endif
+
 static bool writeSettingsToEEPROM(void)
 {
-    bool dirtyConfig = !isEEPROMVersionValid() || !isEEPROMStructureValid();
+    bool configChanged = !isEEPROMVersionValid() || !isEEPROMStructureValid();
+    bool mirrorConfig = false;
+    bool dirtyConfig = configChanged;
+
+#if defined(USE_REDUNDANT_CONFIG) && defined(CONFIG_IN_FLASH)
+    if (!activeConfigIsRedundant) {
+        configChanged = true;
+        dirtyConfig = true;
+    } else if (!isEEPROMRedundancyHealthy()) {
+        mirrorConfig = true;
+        dirtyConfig = true;
+    }
+#endif
 
     configHeader_t header = {
         .eepromConfigVersion =  EEPROM_CONF_VERSION,
@@ -453,16 +764,36 @@ static bool writeSettingsToEEPROM(void)
 
     PG_FOREACH(reg) {
         if (*reg->fnv_hash != fnv_update(FNV_OFFSET_BASIS, reg->address, pgSize(reg))) {
+            configChanged = true;
             dirtyConfig = true;
         }
     }
 
     // Only write the config if it has changed
     if (dirtyConfig) {
+        const size_t payloadSize = calculateEEPROMPayloadSize();
+        uintptr_t writeAddress = (uintptr_t)&__config_start;
+        size_t writeCapacity = (const uint8_t *)&__config_end - (const uint8_t *)&__config_start;
+
+#if defined(USE_REDUNDANT_CONFIG) && defined(CONFIG_IN_FLASH)
+        int writeSlot = -1;
+        uint32_t writeSequence = 0;
+        if (redundantConfigStorageUsable()) {
+            writeSlot = redundantConfigWriteSlot();
+            writeSequence = mirrorConfig && !configChanged ? activeConfigSequence : redundantConfigNextSequence();
+            writeAddress = redundantConfigSlotAddress(writeSlot);
+            writeCapacity = redundantConfigSlotSize() - CONFIG_STREAMER_BUFFER_SIZE;
+        }
+#endif
+
+        if (payloadSize > writeCapacity || payloadSize > UINT16_MAX) {
+            return false;
+        }
+
         config_streamer_t streamer;
         config_streamer_init(&streamer);
 
-        config_streamer_start(&streamer, (uintptr_t)&__config_start, (const uint8_t*)&__config_end - (const uint8_t*)&__config_start);
+        config_streamer_start(&streamer, writeAddress, writeCapacity);
 
         config_streamer_write(&streamer, (uint8_t *)&header, sizeof(header));
         uint16_t crc = CRC_START_VALUE;
@@ -496,7 +827,21 @@ static bool writeSettingsToEEPROM(void)
 
         config_streamer_flush(&streamer);
 
-        return (config_streamer_finish(&streamer) == 0);
+        if (config_streamer_finish(&streamer) != CONFIG_RESULT_SUCCESS) {
+            return false;
+        }
+
+#if defined(USE_REDUNDANT_CONFIG) && defined(CONFIG_IN_FLASH)
+        if (writeSlot >= 0) {
+            if (!writeRedundantConfigTrailer(writeSlot, payloadSize, writeSequence)) {
+                return false;
+            }
+
+            return activateWrittenRedundantConfigSlot(writeSlot);
+        }
+#endif
+
+        return true;
     } else {
         return true;
     }
