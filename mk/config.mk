@@ -1,11 +1,11 @@
 
-CONFIGS_REPO_URL ?= https://github.com/betaflight/config
+CONFIGS_REPO_URL ?= https://github.com/timmyfpv/gigflight-config
 # handle only this directory as config submodule
 CONFIGS_SUBMODULE_DIR := src/config
 BASE_CONFIGS           = $(sort $(notdir $(patsubst %/,%,$(dir $(wildcard $(CONFIG_DIR)/configs/*/config.h)))))
 
 ifneq ($(words $(CONFIG_DIR)),1)
-$(error CONFIG_DIR/BETAFLIGHT_CONFIG path contains whitespace; unsupported by GNU make wildcard.)
+$(error CONFIG_DIR/GIGFLIGHT_CONFIG path contains whitespace; unsupported by GNU make wildcard.)
 endif
 
 ifneq ($(filter-out %_sdk %_install test% %_clean clean% %-print %.hex %.h hex checks help configs $(BASE_TARGETS) $(BASE_CONFIGS),$(MAKECMDGOALS)),)
