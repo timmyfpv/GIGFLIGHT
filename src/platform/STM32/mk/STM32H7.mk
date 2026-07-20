@@ -121,6 +121,10 @@ STARTUP_SRC         = STM32/startup/startup_stm32h743xx.s
 MCU_FLASH_SIZE     := 2048
 DEVICE_FLAGS       += -DMAX_MPU_REGIONS=16
 
+ifneq ($(strip $(CONFIG_STORAGE_REDUNDANT)),)
+EXTRA_LD_FLAGS     += -Wl,--defsym=__redundant_config_storage=1
+endif
+
 ifeq ($(RAM_BASED),yes)
 FIRMWARE_SIZE      := 448
 # TARGET_FLASH now becomes the amount of RAM memory that is occupied by the firmware

@@ -27,6 +27,8 @@
 
 bool isEEPROMVersionValid(void);
 bool isEEPROMStructureValid(void);
+bool isEEPROMUsingRedundantConfig(void);
+bool isEEPROMRedundancyHealthy(void);
 bool loadEEPROM(void);
 void writeConfigToEEPROM(void);
 

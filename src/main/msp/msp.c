@@ -163,6 +163,20 @@
 
 static const char * const flightControllerIdentifier = FC_FIRMWARE_IDENTIFIER; // 4 UPPER CASE alpha numeric characters that identify the flight controller.
 
+#ifndef MSP_SET_MOTOR_MAX_THROTTLE
+#define MSP_SET_MOTOR_MAX_THROTTLE PWM_RANGE_MAX
+#endif
+
+static uint16_t mspSetMotorMaxThrottle(void)
+{
+    return constrain(MSP_SET_MOTOR_MAX_THROTTLE, PWM_RANGE_MIN, PWM_RANGE_MAX);
+}
+
+static uint16_t constrainMspSetMotorValue(uint16_t motorValue)
+{
+    return constrain(motorValue, PWM_RANGE_MIN, mspSetMotorMaxThrottle());
+}
+
 enum {
     MSP_REBOOT_FIRMWARE = 0,
     MSP_REBOOT_BOOTLOADER_ROM,
@@ -2926,7 +2940,8 @@ static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t cmdMSP, 
 
     case MSP_SET_MOTOR:
         for (int i = 0; i < getMotorCount(); i++) {
-            motor_disarmed[i] = motorConvertFromExternal(sbufReadU16(src));
+            const uint16_t motorValue = constrainMspSetMotorValue(sbufReadU16(src));
+            motor_disarmed[i] = motorConvertFromExternal(motorValue);
         }
         break;
 
