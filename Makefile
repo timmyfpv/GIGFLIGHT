@@ -5,7 +5,7 @@
 # this stuff is worth it, you can buy me a beer in return
 ###############################################################################
 #
-# Makefile for building the betaflight firmware.
+# Makefile for building the GIGFLIGHT firmware.
 #
 # Invoke this with 'make help' to see the list of supported targets.
 #
@@ -54,7 +54,7 @@ CFLAGS_DISABLED         ?=
 # Things that need to be maintained as the source changes
 #
 
-FORKNAME      = betaflight
+FORKNAME      = gigflight
 
 # Working directories
 # ROOT_DIR is the full path to the directory containing this Makefile
@@ -101,7 +101,7 @@ BASE_TARGETS     := $(sort $(notdir $(patsubst %/,%,$(dir $(wildcard $(PLATFORM_
 # configure some directories that are relative to wherever ROOT_DIR is located
 TOOLS_DIR  ?= $(ROOT)/tools
 DL_DIR     := $(ROOT)/downloads
-CONFIG_DIR ?= $(BETAFLIGHT_CONFIG)
+CONFIG_DIR ?= $(GIGFLIGHT_CONFIG)
 ifeq ($(CONFIG_DIR),)
 CONFIG_DIR := $(ROOT)/src/config
 endif
@@ -758,10 +758,10 @@ targets-by-mcu:
 	done
 	@echo
 
-## test              : run the Betaflight test suite
-## junittest         : run the Betaflight test suite, producing Junit XML result files.
-## test-representative: run a representative subset of the Betaflight test suite (i.e. run all tests, but run each expanded test only for one target)
-## test-all: run the Betaflight test suite including all per-target expanded tests
+## test              : run the GIGFLIGHT test suite
+## junittest         : run the GIGFLIGHT test suite, producing Junit XML result files.
+## test-representative: run a representative subset of the GIGFLIGHT test suite (i.e. run all tests, but run each expanded test only for one target)
+## test-all: run the GIGFLIGHT test suite including all per-target expanded tests
 test junittest test-all test-representative:
 	$(V0) cd src/test && $(MAKE) $@
 

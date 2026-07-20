@@ -1,5 +1,5 @@
 name: Firmware Bug Report
-description: Create a report to help us fix bugs in the Betaflight firmware.
+description: Create a report to help fix bugs in GIGFLIGHT firmware.
 labels: ["Template: Bug"]
 body:
 
