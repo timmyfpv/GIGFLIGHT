@@ -49,7 +49,7 @@
 static const char autorun_file[] =
     "[autorun]\r\n"
     "icon=icon.ico\r\n"
-    "label=Betaflight Onboard Flash\r\n" ;
+    "label=GIGFLIGHT Onboard Flash\r\n" ;
 #define AUTORUN_SIZE (sizeof(autorun_file) - 1)
 #define EMFAT_INCR_AUTORUN 1
 #else
