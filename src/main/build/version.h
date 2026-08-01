@@ -22,17 +22,17 @@
 
 #include "common/utils.h"
 
-#define FC_FIRMWARE_NAME            "Betaflight"
-#define FC_FIRMWARE_IDENTIFIER      "BTFL"
+#define FC_FIRMWARE_NAME            "GIGFLIGHT"
+#define FC_FIRMWARE_IDENTIFIER      "GIGF"
 
 #define FC_CALVER_BASE_YEAR 2000
 
 // The year the release is made
-#define FC_VERSION_YEAR             2025
+#define FC_VERSION_YEAR             2026
 // The month the release is made
-#define FC_VERSION_MONTH            12
+#define FC_VERSION_MONTH            1
 // Increment when a bug-fix release is made (1 for initial YYYY.MM.X release)
-#define FC_VERSION_PATCH_LEVEL      5
+#define FC_VERSION_PATCH_LEVEL      0
 // Optional suffix for pre-releases (alpha, beta, rc1, etc). Use empty value (not "") for final releases
 #define FC_VERSION_SUFFIX
 
@@ -51,7 +51,7 @@
 #endif
 // Build the version string from components and suffix
 // this value also used as version string in Makefile
-#define FC_VERSION_STRING STR(FC_VERSION_YEAR) "." STR(FC_VERSION_MONTH) "." STR(FC_VERSION_PATCH_LEVEL) FC_VERSION_SUFFIX_STR
+#define FC_VERSION_STRING "26.0" FC_VERSION_SUFFIX_STR
 
 extern const char* const targetName;
 
