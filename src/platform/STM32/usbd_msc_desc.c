@@ -68,9 +68,16 @@
 #define USBD_PID                   0x5720
 
 #define USBD_LANGID_STRING         0x409
-#define USBD_MANUFACTURER_STRING   "STMicroelectronics"
-#define USBD_PRODUCT_HS_STRING        "Betaflight FC Mass Storage (HS Mode)"
-#define USBD_PRODUCT_FS_STRING        "Betaflight FC Mass Storage (FS Mode)"
+#ifndef USBD_MANUFACTURER_STRING
+#define USBD_MANUFACTURER_STRING   FC_FIRMWARE_NAME
+#endif
+#ifdef USBD_PRODUCT_STRING
+#define USBD_PRODUCT_HS_STRING        USBD_PRODUCT_STRING " Mass Storage (HS Mode)"
+#define USBD_PRODUCT_FS_STRING        USBD_PRODUCT_STRING " Mass Storage (FS Mode)"
+#else
+#define USBD_PRODUCT_HS_STRING        FC_FIRMWARE_NAME " FC Mass Storage (HS Mode)"
+#define USBD_PRODUCT_FS_STRING        FC_FIRMWARE_NAME " FC Mass Storage (FS Mode)"
+#endif
 #define USBD_CONFIGURATION_HS_STRING  "MSC Config"
 #define USBD_INTERFACE_HS_STRING      "MSC Interface"
 #define USBD_CONFIGURATION_FS_STRING  "MSC Config"
@@ -376,4 +383,3 @@ static void IntToUnicode (uint32_t value , uint8_t *pbuf , uint8_t len)
   */
 
 /************************ (C) COPYRIGHT STMicroelectronics *****END OF FILE****/
-
