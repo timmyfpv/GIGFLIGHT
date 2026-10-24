@@ -390,6 +390,11 @@ void spiInternalStopDMA(const extDevice_t *dev)
 #endif
 }
 
+void spiInternalAbortDMA(const extDevice_t *dev)
+{
+    spiInternalStopDMA(dev);
+}
+
 void spiInternalInitStream(const extDevice_t *dev, volatile busSegment_t *segment)
 {
 #ifndef USE_DMA
