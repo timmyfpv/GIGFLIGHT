@@ -21,7 +21,7 @@ tools/picotool/picotool load -x obj/gigflight_*_GIGFPV_AIO.uf2
 | Function | GPIO | | Function | GPIO |
 |---|---|---|---|---|
 | Gyro SPI0 MISO/CS/SCK/MOSI | 4 / 5 / 6 / 7 | | ELRS SPI1 MISO/NSS/SCK/MOSI | 24 / 25 / 26 / 27 |
-| Gyro INT / CLKIN | 10 / 9 (unused) | | ELRS DIO1 / BUSY / NRST | 22 / 23 / 19 |
+| Gyro INT / CLKIN | 10 / 9 (held low) | | ELRS DIO1 / BUSY / NRST | 22 / 23 / 19 |
 | Motor 1..4 (ESC1..4) | 28 / 1 / 16 / 12 | | Flash CS (QSPI CS1) | 0 |
 | UART0 TX/RX (J1 pads) | 2 / 3 | | UART1 TX/RX (CN1, VTX) | 20 / 21 |
 | LED strip L.LED1..4 | 18 / 8 / 17 / 13 | | Status WS2812 (U15) | 14 |
@@ -95,4 +95,7 @@ SPI, provider ExpressLRS, bind phrase field.
    `elrs_bindphrase` and via `bind_rx`; MSP over telemetry, e.g. Betaflight TX Lua
    scripts changing a PID and saving.
 5. **Blackbox flash** detected on QSPI CS1 (`flash_info` in CLI).
-6. **SX1281 output**: no PA/LNA on the board.
+6. **Bidirectional DShot** (on by default, DShot300): with props off, check that the
+   Motors tab shows RPM and 0% errors on all four motors, and set `motor_poles`.
+   Boards that already have a saved config keep their old settings until `defaults`.
+7. **SX1281 output**: no PA/LNA on the board.
