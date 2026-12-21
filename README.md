@@ -4,13 +4,16 @@ GIGFLIGHT is a GIGFPV-focused flight-controller firmware fork derived from the G
 
 This is an independent project. The upstream project name is used here only to identify the original GPL source; its name and logo are not used as GIGFLIGHT branding.
 
-## Current Target
-
-The first supported target is:
+## Targets
 
 | Target | MCU | Board | Config repo |
 | - | - | - | - |
-| `GIGRACE` | `STM32H743VIH6` | GIGFPV GIGRACE | `src/config/configs/GIGRACE` |
+| `GIGRACE` | `STM32H743VIH6` | GIGFPV GIGRACE | `src/config/configs/GIGF/GIGRACE` |
+| `GIGFPV_AIO` | `RP2354A` | GIGFPV AIO V1.6 | `src/config/configs/GIGF/GIGFPV_AIO` |
+
+`GIGFPV_AIO` support is early: it builds and passes the unit tests, but this version still needs bench testing. See [docs/GIGFPV_AIO.md](docs/GIGFPV_AIO.md) for its pin map, flashing steps and bench checklist.
+
+The current upstream base is Betaflight 2026.6.2.
 
 ## Current GIGFLIGHT Changes
 
@@ -18,14 +21,30 @@ The first supported target is:
 - Automatic repair/mirroring when only one valid config slot remains.
 - GIGRACE H743 target config with redundant config storage enabled.
 - Motor MSP write limiting for safer bench and tooling behavior.
+- SPI ExpressLRS 4.x receiver on RP2350, running on the second core.
+- `elrs_bindphrase` CLI command, mirrored LED strip outputs and a WS2812 status LED.
 
 ## Building
 
-Initialize submodules, then build the GIGRACE target:
+Install the toolchain and fetch the target configs:
 
 ```sh
-git submodule update --init --recursive
+make arm_sdk_install
+make configs
+```
+
+Build GIGRACE:
+
+```sh
+git submodule update --init lib/modules/dronecan/libcanard
 make CONFIG=GIGRACE -j4
+```
+
+Build GIGFPV_AIO, which also needs the Pico SDK and `picotool`:
+
+```sh
+make picotool_install
+make CONFIG=GIGFPV_AIO -j4
 ```
 
 Build artifacts are written under `obj/`.
