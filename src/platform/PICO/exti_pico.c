@@ -26,6 +26,9 @@
 #include "drivers/io_impl.h"
 
 #include "hardware/gpio.h"
+#include "hardware/irq.h"
+
+#include "exti_pico.h"
 
 typedef struct {
     extiCallbackRec_t* handler;
@@ -42,8 +45,19 @@ void EXTIConfig(IO_t io, extiCallbackRec_t *cb, int irqPriority, ioConfig_t conf
 
     uint32_t gpio = IO_Pin(io);
 
-    UNUSED(irqPriority); // Just stick with default GPIO irq priority for now
     UNUSED(config); // TODO consider pullup/pulldown etc. Needs fixing first in platform.h
+
+#ifdef USE_MULTICORE
+    // All EXTIs on a core share IO_IRQ_BANK0, so there is one priority per core.
+    // On core 1 (which only takes the pins its owner enables there) use the requested
+    // priority, so that ATOMIC_BLOCK(<that priority>) masks these EXTIs as it does on
+    // other platforms. Core 0 keeps the SDK default, as in single core builds.
+    if (get_core_num() != 0) {
+        irq_set_priority(IO_IRQ_BANK0, irqPriority);
+    }
+#else
+    UNUSED(irqPriority); // Just stick with default GPIO irq priority for now
+#endif
 
     // Ensure the GPIO is initialised and not being used for some other function
     gpio_init(gpio);
@@ -89,16 +103,21 @@ static void EXTI_IRQHandler(uint gpio, uint32_t event_mask)
     gpio_acknowledge_irq(gpio, event_mask);
 }
 
+void EXTIInitCurrentCore(void)
+{
+    // Register the shared handler for GPIO interrupts (per core in the SDK)
+    gpio_set_irq_callback(EXTI_IRQHandler);
+
+    // Enable the interrupt
+    irq_set_enabled(IO_IRQ_BANK0, true);
+}
+
 void EXTIInit(void)
 {
     // Clear all the callbacks
     memset(extiChannelRecs, 0, sizeof(extiChannelRecs));
 
-    // Register the shared handler for GPIO interrupts
-    gpio_set_irq_callback(EXTI_IRQHandler);
-
-    // Enable the interrupt
-    irq_set_enabled(IO_IRQ_BANK0, true);
+    EXTIInitCurrentCore();
 }
 
 void EXTIHandlerInit(extiCallbackRec_t *self, extiHandlerCallback *fn)

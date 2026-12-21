@@ -54,6 +54,13 @@
 #include "rx/cyrf6936_spektrum.h"
 #include "rx/expresslrs.h"
 
+#ifdef USE_RX_SPI_MULTICORE
+#include <string.h>
+
+#include "drivers/bus_spi.h"
+#include "platform/multicore.h"
+#endif
+
 uint16_t rxSpiRcData[MAX_SUPPORTED_RC_CHANNEL_COUNT];
 STATIC_UNIT_TESTED uint8_t rxSpiPayload[RX_SPI_MAX_PAYLOAD_SIZE];
 STATIC_UNIT_TESTED uint8_t rxSpiNewPacketAvailable; // set true when a new packet is received
@@ -65,12 +72,18 @@ typedef rx_spi_received_e (*protocolDataReceivedFnPtr)(uint8_t *payload);
 typedef rx_spi_received_e (*protocolProcessFrameFnPtr)(uint8_t *payload);
 typedef void (*protocolSetRcDataFromPayloadFnPtr)(uint16_t *rcData, const uint8_t *payload);
 typedef void (*protocolStopFnPtr)(void);
+#ifdef USE_RX_SPI_MULTICORE
+typedef void (*protocolProcessDeferredFnPtr)(void);
+#endif
 
 static protocolInitFnPtr protocolInit;
 static protocolDataReceivedFnPtr protocolDataReceived;
 static protocolProcessFrameFnPtr protocolProcessFrame;
 static protocolSetRcDataFromPayloadFnPtr protocolSetRcDataFromPayload;
 static protocolStopFnPtr protocolStop = nullProtocolStop;
+#ifdef USE_RX_SPI_MULTICORE
+static protocolProcessDeferredFnPtr protocolProcessDeferred;
+#endif
 
 static rxSpiExtiConfig_t extiConfig = {
     .ioConfig = IOCFG_IN_FLOATING,
@@ -191,6 +204,9 @@ STATIC_UNIT_TESTED bool rxSpiSetProtocol(rx_spi_protocol_e protocol)
         protocolDataReceived = expressLrsDataReceived;
         protocolSetRcDataFromPayload = expressLrsSetRcDataFromPayload;
         protocolStop = expressLrsStop;
+#ifdef USE_RX_SPI_MULTICORE
+        protocolProcessDeferred = expressLrsProcessDeferred;
+#endif
         break;
 #endif
     default:
@@ -200,12 +216,86 @@ STATIC_UNIT_TESTED bool rxSpiSetProtocol(rx_spi_protocol_e protocol)
     return true;
 }
 
+#ifdef USE_RX_SPI_MULTICORE
+/*
+ * The protocol runs on core 1, which owns the radio: init, its interrupts (EXTI,
+ * timer) and the per-frame processing that core 0's RX task would otherwise call.
+ * Core 0 only takes finished frames from this mailbox. It is a sequence lock with
+ * a single writer: odd while core 1 is writing, and a reader that sees the count
+ * change under it leaves the frame for its next call rather than waiting.
+ */
+typedef struct rxSpiFrameMailbox_s {
+    volatile uint32_t sequence;
+    uint16_t rcData[MAX_SUPPORTED_RC_CHANNEL_COUNT];
+    timeUs_t frameTimeUs;
+} rxSpiFrameMailbox_t;
+
+static rxSpiFrameMailbox_t frameMailbox;
+static uint32_t frameMailboxSequenceRead;
+
+// Core 1 only
+static uint8_t core1Payload[RX_SPI_MAX_PAYLOAD_SIZE];
+static uint16_t core1RcData[MAX_SUPPORTED_RC_CHANNEL_COUNT];
+
+static void rxSpiCore1Poll(void)
+{
+    const rx_spi_received_e result = protocolDataReceived(core1Payload);
+
+    if (result & RX_SPI_RECEIVED_DATA) {
+        protocolSetRcDataFromPayload(core1RcData, core1Payload);
+
+        frameMailbox.sequence++;
+        __DMB();
+        memcpy(frameMailbox.rcData, core1RcData, sizeof(frameMailbox.rcData));
+        // use SPI EXTI time as frame time
+        frameMailbox.frameTimeUs = rxSpiGetLastExtiTimeUs();
+        __DMB();
+        frameMailbox.sequence++;
+    }
+}
+
+// Core 0: copy out a frame published since the last call
+static bool rxSpiFrameMailboxRead(uint16_t *rcData, timeUs_t *frameTimeUs)
+{
+    const uint32_t sequence = frameMailbox.sequence;
+
+    if (sequence == frameMailboxSequenceRead || (sequence & 1)) {
+        return false;
+    }
+
+    __DMB();
+    memcpy(rcData, frameMailbox.rcData, sizeof(frameMailbox.rcData));
+    *frameTimeUs = frameMailbox.frameTimeUs;
+    __DMB();
+
+    if (frameMailbox.sequence != sequence) {
+        return false;
+    }
+
+    frameMailboxSequenceRead = sequence;
+    return true;
+}
+#endif // USE_RX_SPI_MULTICORE
+
 /* Called by scheduler immediately after real-time tasks
  * Returns true if the RX has received new data.
  */
 static uint8_t rxSpiFrameStatus(rxRuntimeState_t *rxRuntimeState)
 {
     uint8_t status = RX_FRAME_PENDING;
+
+#ifdef USE_RX_SPI_MULTICORE
+    // Work core 1 has handed back, e.g. config saves and MSP requests
+    if (protocolProcessDeferred) {
+        protocolProcessDeferred();
+    }
+
+    timeUs_t frameTimeUs;
+    if (rxSpiFrameMailboxRead(rxSpiRcData, &frameTimeUs)) {
+        rxRuntimeState->lastRcFrameTimeUs = frameTimeUs;
+        status = RX_FRAME_COMPLETE;
+    }
+#else
 
     rx_spi_received_e result = protocolDataReceived(rxSpiPayload);
 
@@ -220,6 +310,7 @@ static uint8_t rxSpiFrameStatus(rxRuntimeState_t *rxRuntimeState)
     if (result & RX_SPI_PROCESSING_REQUIRED) {
         status |= RX_FRAME_PROCESSING_REQUIRED;
     }
+#endif // USE_RX_SPI_MULTICORE
 
     return status;
 }
@@ -245,23 +336,72 @@ static bool rxSpiProcessFrame(const rxRuntimeState_t *rxRuntimeState)
 /*
  * Set and initialize the RX protocol
  */
-bool rxSpiInit(const rxSpiConfig_t *rxSpiConfig, rxRuntimeState_t *rxRuntimeState)
-{
-    bool ret = false;
+typedef enum {
+    RX_SPI_INIT_NO_DEVICE,
+    RX_SPI_INIT_FAILED,
+    RX_SPI_INIT_OK,
+} rxSpiInitResult_e;
 
+static rxSpiInitResult_e rxSpiProtocolInit(const rxSpiConfig_t *rxSpiConfig, rxRuntimeState_t *rxRuntimeState)
+{
     if (!rxSpiDeviceInit(rxSpiConfig)) {
-        return false;
+        return RX_SPI_INIT_NO_DEVICE;
     }
 
     if (!rxSpiSetProtocol(rxSpiConfig->rx_spi_protocol)) {
-        return false;
+        return RX_SPI_INIT_NO_DEVICE;
     }
 
-    ret = protocolInit(rxSpiConfig, rxRuntimeState, &extiConfig);
+#ifdef USE_RX_SPI_MULTICORE
+    // Polled transfers keep every SPI completion on core 1; DMA interrupts are
+    // routed to core 0. Frame processing callbacks would run on core 0, so
+    // protocols that use them are not supported here.
+    spiDmaEnable(rxSpiGetDevice(), false);
+    if (protocolProcessFrame) {
+        return RX_SPI_INIT_NO_DEVICE;
+    }
+#endif
+
+    const bool ret = protocolInit(rxSpiConfig, rxRuntimeState, &extiConfig);
 
     if (rxSpiExtiConfigured()) {
         rxSpiExtiInit(extiConfig.ioConfig, extiConfig.trigger);
     }
+
+    return ret ? RX_SPI_INIT_OK : RX_SPI_INIT_FAILED;
+}
+
+#ifdef USE_RX_SPI_MULTICORE
+static const rxSpiConfig_t *core1InitConfig;
+static rxRuntimeState_t *core1InitRuntimeState;
+static rxSpiInitResult_e core1InitResult;
+
+static void rxSpiCore1Init(void)
+{
+    core1InitResult = rxSpiProtocolInit(core1InitConfig, core1InitRuntimeState);
+
+    if (core1InitResult != RX_SPI_INIT_NO_DEVICE) {
+        multicoreSetPollFunction(rxSpiCore1Poll);
+    }
+}
+#endif
+
+bool rxSpiInit(const rxSpiConfig_t *rxSpiConfig, rxRuntimeState_t *rxRuntimeState)
+{
+#ifdef USE_RX_SPI_MULTICORE
+    core1InitConfig = rxSpiConfig;
+    core1InitRuntimeState = rxRuntimeState;
+    multicoreExecuteBlocking(rxSpiCore1Init);
+    const rxSpiInitResult_e result = core1InitResult;
+#else
+    const rxSpiInitResult_e result = rxSpiProtocolInit(rxSpiConfig, rxRuntimeState);
+#endif
+
+    if (result == RX_SPI_INIT_NO_DEVICE) {
+        return false;
+    }
+
+    const bool ret = (result == RX_SPI_INIT_OK);
 
     rxSpiNewPacketAvailable = false;
 
@@ -281,7 +421,12 @@ void rxSpiEnableExti(void)
 
 void rxSpiStop(void)
 {
+#ifdef USE_RX_SPI_MULTICORE
+    // The radio belongs to core 1
+    multicoreExecuteBlocking(protocolStop);
+#else
     protocolStop();
+#endif
 }
 
 #endif

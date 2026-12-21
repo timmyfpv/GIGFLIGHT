@@ -24,6 +24,8 @@
 #include "pico/multicore.h"
 #include "pico/util/queue.h"
 
+#include "exti_pico.h"
+
 #ifdef USE_MULTICORE
 
 // Define a structure for the message we'll pass through the queue
@@ -36,8 +38,17 @@ typedef struct {
 static queue_t core0_queue;
 static queue_t core1_queue;
 
+// Run on every pass of the core 1 loop, between commands
+static core1_func_t * volatile core1PollFunc;
+
 static void core1_main(void)
 {
+    // Core 0 parks this core while it writes to flash (see config_flash.c)
+    multicore_lockout_victim_init();
+
+    // Take the GPIO interrupts this core enables
+    EXTIInitCurrentCore();
+
     // This loop is run on the second core
     while (true) {
 
@@ -67,7 +78,10 @@ static void core1_main(void)
             }
         }
 
-        // TODO call scheduler here for core 1 tasks
+        core1_func_t *pollFunc = core1PollFunc;
+        if (pollFunc) {
+            pollFunc();
+        }
 
         tight_loop_contents();
     }
@@ -83,6 +97,11 @@ void multicoreStart(void)
 
     // Start core 1
     multicore_launch_core1(core1_main);
+}
+
+void multicoreSetPollFunction(core1_func_t *func)
+{
+    core1PollFunc = func;
 }
 
 void multicoreStop(void)

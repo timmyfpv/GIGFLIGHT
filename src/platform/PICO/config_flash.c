@@ -28,6 +28,10 @@
 #include "hardware/flash.h"
 #include "hardware/sync.h"
 
+#ifdef USE_MULTICORE
+#include "pico/multicore.h"
+#endif
+
 #if defined(CONFIG_IN_FLASH)
 
 void configUnlock(void)
@@ -47,10 +51,13 @@ void configClearFlags(void)
 
 configStreamerResult_e configWriteWord(uintptr_t address, config_streamer_buffer_type_t *buffer)
 {
-    // TODO: synchronise second core... see e.g. pico-examples flash_program, uses flash_safe_execute.
-
     // pico-sdk flash_range functions use the offset from start of FLASH
     uint32_t flash_offs = address - XIP_BASE;
+
+#ifdef USE_MULTICORE
+    // XIP is unavailable while erasing/programming, so park core 1 (in RAM) meanwhile
+    multicore_lockout_start_blocking();
+#endif
 
     uint32_t interrupts = save_and_disable_interrupts();
 
@@ -65,6 +72,11 @@ configStreamerResult_e configWriteWord(uintptr_t address, config_streamer_buffer
     flash_range_program(flash_offs, buffer, CONFIG_STREAMER_BUFFER_SIZE);
 
     restore_interrupts(interrupts);
+
+#ifdef USE_MULTICORE
+    multicore_lockout_end_blocking();
+#endif
+
     return CONFIG_RESULT_SUCCESS;
 }
 

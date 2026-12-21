@@ -161,6 +161,7 @@ bool cliMode = false;
 #include "pg/usb.h"
 #include "pg/vtx_table.h"
 
+#include "rx/expresslrs_bindphrase.h"
 #include "rx/rx_bind.h"
 #include "rx/rx_spi.h"
 
@@ -4196,6 +4197,22 @@ RAM_CODE static void cliRxBind(const char *cmdName, char *cmdline)
     } else {
         cliPrintLinef("Binding...");
     }
+}
+#endif
+
+#if defined(USE_RX_EXPRESSLRS_BIND_PHRASE)
+RAM_CODE static void cliExpressLrsBindPhrase(const char *cmdName, char *cmdline)
+{
+    UNUSED(cmdName);
+
+    uint8_t *uid = rxExpressLrsSpiConfigMutable()->UID;
+
+    if (!isEmpty(cmdline)) {
+        expressLrsUidFromBindPhrase(cmdline, uid);
+        cliPrintLinef("UID set from bind phrase '%s', 'save' to apply", cmdline);
+    }
+
+    cliPrintLinef("expresslrs_uid = %u,%u,%u,%u,%u,%u", uid[0], uid[1], uid[2], uid[3], uid[4], uid[5]);
 }
 #endif
 
@@ -8310,6 +8327,9 @@ const clicmd_t cmdTable[] = {
         "<hex-addr> [count]", cliMemRead),
     CLI_COMMAND_DEF("dxw", "write a 32-bit word to memory",
         "<hex-addr> <hex-value>", cliMemWrite),
+#endif
+#if defined(USE_RX_EXPRESSLRS_BIND_PHRASE)
+    CLI_COMMAND_DEF("elrs_bindphrase", "set ExpressLRS UID from a bind phrase", "[phrase]", cliExpressLrsBindPhrase),
 #endif
     CLI_COMMAND_DEF("env", "show environment (version + status as NAME=VALUE)", "[prefix]", cliEnv),
 #ifdef USE_ESCSERIAL

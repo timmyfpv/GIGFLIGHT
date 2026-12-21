@@ -37,3 +37,5 @@ void multicoreStart(void);
 void multicoreStop(void);
 void multicoreExecute(core1_func_t *func);
 void multicoreExecuteBlocking(core1_func_t *func);
+// Run func repeatedly on core 1 between commands (NULL to stop)
+void multicoreSetPollFunction(core1_func_t *func);

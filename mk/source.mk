@@ -63,6 +63,7 @@ COMMON_SRC = \
             common/chirp.c \
             common/colorconversion.c \
             common/crc.c \
+            common/md5.c \
             common/encoding.c \
             common/explog_approx.c \
             common/filter.c \
@@ -375,6 +376,7 @@ RX_SRC = \
             rx/a7105_flysky.c \
             rx/cyrf6936_spektrum.c \
             rx/expresslrs.c \
+            rx/expresslrs_bindphrase.c \
             rx/expresslrs_common.c \
             rx/expresslrs_telemetry.c
 

@@ -307,6 +307,10 @@ void processMspPacket(uint8_t *packet)
     case CRSF_FRAMETYPE_MSP_WRITE:
         if (bufferCrsfMspFrame(&packet[ELRS_MSP_PACKET_OFFSET], CRSF_FRAME_RX_MSP_FRAME_SIZE)) {
             handleCrsfMspFrameBuffer(&bufferMspResponse);
+#ifdef USE_RX_SPI_MULTICORE
+            // Built on core 0, sent by core 1: publish the reply before the flag
+            __DMB();
+#endif
             mspReplyPending = true;
         }
         break;

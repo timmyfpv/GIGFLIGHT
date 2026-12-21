@@ -71,7 +71,9 @@
 #define FLASH_CONFIG_BUFFER_TYPE            uint8_t
 
 /* DMA Settings */
+#ifndef DMA_IRQ_CORE_NUM
 #define DMA_IRQ_CORE_NUM 1 // Use core 1 for DMA IRQs
+#endif
 #undef USE_DMA_SPEC // not yet required - possibly won't be used at all
 
 #undef USE_DSHOT_BITBANG
@@ -109,14 +111,16 @@
 #undef USE_MSP_DISPLAYPORT
 #endif
 
+// SPI ExpressLRS (SX1280) is supported. The tick/tock timer is a TIMER0 alarm
+// (see expresslrs_driver_pico.c) rather than a general purpose timer.
+#define USE_RX_EXPRESSLRS_PLATFORM_TIMER
+
 // Various untested or unsupported elements are undefined below
 
-#undef USE_RX_SPI
 #undef USE_RX_PWM
 #undef USE_RX_PPM
 #undef USE_RX_CC2500
-#undef USE_RX_EXPRESSLRS
-#undef USE_RX_SX1280
+#undef USE_RX_SX127X
 #undef USE_SERIALRX_GHST
 #undef USE_SERIALRX_IBUS
 #undef USE_SERIALRX_JETIEXBUS

@@ -582,6 +582,7 @@ MCU_COMMON_SRC = \
             PICO/dshot_bidir_pico.c \
             PICO/dshot_pico.c \
             PICO/exti_pico.c \
+            PICO/expresslrs_driver_pico.c \
             PICO/io_pico.c \
             PICO/osd/font_betaflight.c \
             PICO/osd/fb_osd_pico.c \

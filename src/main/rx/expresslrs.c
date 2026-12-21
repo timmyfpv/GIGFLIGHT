@@ -694,6 +694,14 @@ static void unpackBindPacket(volatile uint8_t *packet)
 /**
  * Process the assembled MSP packet in mspBuffer[]
  **/
+#ifdef USE_RX_SPI_MULTICORE
+// Core 1 -> core 0 requests, see expressLrsProcessDeferred()
+static volatile bool deferredConfigSave;
+#ifdef USE_MSP_OVER_TELEMETRY
+static volatile bool deferredMspPacket;
+#endif
+#endif
+
 static void processRFMspPacket(volatile elrsOtaPacket_t const * const otaPktPtr)
 {
     // Always examine MSP packets for bind information if in bind mode
@@ -728,7 +736,13 @@ static void processRFMspPacket(volatile elrsOtaPacket_t const * const otaPktPtr)
                 receiver.connectionState = ELRS_DISCONNECT_PENDING;
             }
         } else if (connectionHasModelMatch) {
+#ifdef USE_RX_SPI_MULTICORE
+            // MSP handlers run on core 0; the receiver stays locked until it is done
+            deferredMspPacket = true;
+            return;
+#else
             processMspPacket(mspBuffer);
+#endif
         }
 
         mspReceiverUnlock();
@@ -1097,8 +1111,13 @@ static void handleConfigUpdate(const uint32_t timeStampMs)
     if ((timeStampMs - receiver.configCheckedAtMs) > ELRS_CONFIG_CHECK_MS) {
         receiver.configCheckedAtMs = timeStampMs;
         if (receiver.configChanged) {
+#ifdef USE_RX_SPI_MULTICORE
+            // Flash is written from core 0, which then re-initialises the receiver
+            deferredConfigSave = true;
+#else
             saveConfigAndNotify();
             receiver.initializeReceiverPending = true;
+#endif
             receiver.configChanged = false;
         }
     }
@@ -1227,6 +1246,27 @@ rx_spi_received_e expressLrsDataReceived(uint8_t *payloadBuffer)
     }
     return rfPacketReturnStatus;
 }
+
+#ifdef USE_RX_SPI_MULTICORE
+void expressLrsProcessDeferred(void)
+{
+    if (deferredConfigSave) {
+        deferredConfigSave = false;
+        // Stops the receiver on core 1 (rxSpiStop) and parks core 1 during the write
+        saveConfigAndNotify();
+        receiver.initializeReceiverPending = true;
+    }
+
+#ifdef USE_MSP_OVER_TELEMETRY
+    if (deferredMspPacket) {
+        processMspPacket(mspBuffer);
+        __DMB();
+        deferredMspPacket = false;
+        mspReceiverUnlock();
+    }
+#endif
+}
+#endif
 
 void expressLrsStop(void)
 {
