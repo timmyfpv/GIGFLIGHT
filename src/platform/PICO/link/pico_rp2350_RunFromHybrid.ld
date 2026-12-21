@@ -55,8 +55,9 @@ SECTIONS
         __embedded_block_end = .;
         KEEP (*(.reset))
         . = ALIGN(4);
+        /* config/ is not listed: it is called in flight (e.g. featureIsEnabled), and flash
+           reads fault while blackbox has the QMI in direct mode (bus_quadspi_pico.c) */
         */cli/*(*.text*)
-        */config/*(*.text*)
         */pg/*(*.text*)
         . = ALIGN(4);
     } > FLASH
@@ -87,7 +88,6 @@ SECTIONS
         *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.flashdata*)))
         . = ALIGN(4);
         */cli/*(*.rodata*)
-        */config/*(*.rodata*)
         */pg/*(*.rodata*)
         . = ALIGN(4);
     } > FLASH
