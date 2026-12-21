@@ -60,4 +60,10 @@ void ledInit(const statusLedConfig_t *statusLedConfig);
 void ledToggle(int led);
 void ledSet(int led, bool state);
 
+#ifdef USE_STATUS_LED_WS2812
+// LED0 is a WS2812 pixel; its colour (0xRRGGBB) for each LED0 state is chosen by
+// the status indicator, so it can reflect flight state rather than just on/off.
+uint32_t statusLedWs2812Colour(bool on);
+#endif
+
 #endif

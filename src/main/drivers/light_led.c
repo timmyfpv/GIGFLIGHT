@@ -26,10 +26,19 @@
 
 #include "light_led.h"
 
+#ifdef USE_STATUS_LED_WS2812
+#include "drivers/light_ws2812_status.h"
+#endif
+
 #if !defined(USE_VIRTUAL_LED)
 
 static IO_t leds[STATUS_LED_COUNT];
 static uint8_t ledInversion = 0;
+
+#ifdef USE_STATUS_LED_WS2812
+static bool ws2812LedActive;
+static bool ws2812LedOn;
+#endif
 
 PG_REGISTER_WITH_RESET_TEMPLATE(statusLedConfig_t, statusLedConfig, PG_STATUS_LED_CONFIG, 0);
 
@@ -65,7 +74,15 @@ void ledInit(const statusLedConfig_t *statusLedConfig)
         leds[i] = IOGetByTag(statusLedConfig->ioTags[i]);
         if (leds[i]) {
             IOInit(leds[i], OWNER_LED, RESOURCE_INDEX(i));
-            IOConfigGPIO(leds[i], IOCFG_OUT_PP);
+#ifdef USE_STATUS_LED_WS2812
+            if (i == 0) {
+                ws2812LedActive = ws2812StatusLedInit(leds[i]);
+            }
+            if (!(i == 0 && ws2812LedActive))
+#endif
+            {
+                IOConfigGPIO(leds[i], IOCFG_OUT_PP);
+            }
         }
         ledSet(i, false);
     }
@@ -76,6 +93,12 @@ void ledToggle(int led)
     if (led < 0 || led >= (int)ARRAYLEN(leds)) {
         return;
     }
+#ifdef USE_STATUS_LED_WS2812
+    if (led == 0 && ws2812LedActive) {
+        ledSet(0, !ws2812LedOn);
+        return;
+    }
+#endif
     IOToggle(leds[led]);
 }
 
@@ -84,6 +107,13 @@ void ledSet(int led, bool on)
     if (led < 0 || led >= (int)ARRAYLEN(leds)) {
         return;
     }
+#ifdef USE_STATUS_LED_WS2812
+    if (led == 0 && ws2812LedActive) {
+        ws2812LedOn = on;
+        ws2812StatusLedWrite(statusLedWs2812Colour(on));
+        return;
+    }
+#endif
     const bool inverted = ledInversion & (1 << led);
     IOWrite(leds[led], on ? inverted : !inverted);
 }

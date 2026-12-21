@@ -56,6 +56,31 @@ static ledStripFormatRGB_e ledStripFormat = LED_GRB; // Default format is RGB
 // DMA channel
 static uint8_t dma_chan;
 
+// Optional mirror outputs: further pins carrying the same strip data, each driven by
+// its own state machine and DMA channel from the shared buffer, started together.
+// The primary output takes one state machine, leaving three in the PIO block.
+#define LED_STRIP_MIRROR_MAX 3
+
+#ifndef LED_STRIP_MIRROR1_PIN
+#define LED_STRIP_MIRROR1_PIN NONE
+#endif
+#ifndef LED_STRIP_MIRROR2_PIN
+#define LED_STRIP_MIRROR2_PIN NONE
+#endif
+#ifndef LED_STRIP_MIRROR3_PIN
+#define LED_STRIP_MIRROR3_PIN NONE
+#endif
+
+static const ioTag_t ledStripMirrorIoTags[LED_STRIP_MIRROR_MAX] = {
+    IO_TAG(LED_STRIP_MIRROR1_PIN),
+    IO_TAG(LED_STRIP_MIRROR2_PIN),
+    IO_TAG(LED_STRIP_MIRROR3_PIN),
+};
+
+static uint8_t mirrorDmaChans[LED_STRIP_MIRROR_MAX];
+static uint8_t mirrorCount;
+static uint32_t ledStripDmaMask;
+
 // Buffer to hold the LED color data
 static uint32_t led_data[WS2811_LED_STRIP_BUFFER_SIZE];
 static timeUs_t ledStripCompletedTime = 0;
@@ -129,14 +154,58 @@ void ws2811LedStripInit(ioTag_t ioTag, ledStripFormatRGB_e ledFormat)
     ledStripIoTag = ioTag;
 }
 
+// Claim a state machine and DMA channel to drive one output pin from led_data
+static dmaIdentifier_e ws2811LedStripOutputInit(PIO pio, uint offset, ioTag_t ioTag, uint8_t resourceIndex)
+{
+    IO_t io = IOGetByTag(ioTag);
+    if (!IOIsFreeOrPreinit(io)) {
+        return DMA_NONE;
+    }
+
+    int pio_sm = pio_claim_unused_sm(pio, false);
+    if (pio_sm < 0) {
+        return DMA_NONE;
+    }
+
+    const dmaIdentifier_e dma_id = dmaGetFreeIdentifier();
+    if (dma_id == DMA_NONE || !dmaAllocate(dma_id, OWNER_LED_STRIP, resourceIndex)) {
+        pio_sm_unclaim(pio, pio_sm);
+        return DMA_NONE;
+    }
+
+    ws2812_program_init(pio, pio_sm, offset, DEFIO_TAG_PIN(ioTag), WS2811_CARRIER_HZ, ledStripFormat == LED_GRBW);
+    pio_sm_set_enabled(pio, pio_sm, true);
+
+    // --- DMA Configuration ---
+    const uint8_t chan = DMA_IDENTIFIER_TO_CHANNEL(dma_id);
+    dma_channel_config c = dma_channel_get_default_config(chan);
+    channel_config_set_transfer_data_size(&c, DMA_SIZE_32);
+    channel_config_set_read_increment(&c, true);
+    channel_config_set_write_increment(&c, false);
+    channel_config_set_dreq(&c, pio_get_dreq(pio, pio_sm, true));
+
+    dma_channel_configure(
+        chan,
+        &c,
+        &pio->txf[pio_sm],             // Write address (PIO TX FIFO)
+        NULL,                          // Read address (set later)
+        WS2811_LED_STRIP_BUFFER_SIZE,  // Number of transfers
+        false                          // Don't start immediately
+    );
+
+    IOInit(io, OWNER_LED_STRIP, resourceIndex);
+    IOConfigGPIO(io, IOCFG_OUT_PP);
+
+    return dma_id;
+}
+
 bool ws2811LedStripHardwareInit(void)
 {
     if (!ledStripIoTag) {
         return false;
     }
 
-    IO_t io = IOGetByTag(ledStripIoTag);
-    if (!IOIsFreeOrPreinit(io)) {
+    if (!IOIsFreeOrPreinit(IOGetByTag(ledStripIoTag))) {
         return false;
     }
 
@@ -144,6 +213,7 @@ bool ws2811LedStripHardwareInit(void)
     // TODO somehow configure which PIO block to use for LED STRIP? pio2 for now.
     const PIO pio = PIO_INSTANCE(PIO_LEDSTRIP_INDEX);
 
+    // All outputs share the PIO block, so they must share its GPIO window
     int pinIndex = DEFIO_TAG_PIN(ledStripIoTag);
     if (pinIndex >= 32) {
         pio_set_gpio_base(pio, 16);
@@ -152,42 +222,33 @@ bool ws2811LedStripHardwareInit(void)
         return false;
     }
     int offset = pio_add_program(pio, &ws2812_program);
-    int pio_sm = pio_claim_unused_sm(pio, false);
-    if (pio_sm < 0) {
-        return false;
-    }
 
-    ws2812_program_init(pio, pio_sm, offset, pinIndex, WS2811_CARRIER_HZ, ledStripFormat == LED_GRBW);
-    pio_sm_set_enabled(pio, pio_sm, true);
-
-    // --- DMA Configuration ---
-    const dmaIdentifier_e dma_id = dmaGetFreeIdentifier();
-    if (dma_id == DMA_NONE || !dmaAllocate(dma_id, OWNER_LED_STRIP, 0)) {
+    const dmaIdentifier_e dma_id = ws2811LedStripOutputInit(pio, offset, ledStripIoTag, 0);
+    if (dma_id == DMA_NONE) {
         return false;
     }
     dma_chan = DMA_IDENTIFIER_TO_CHANNEL(dma_id);
-
-    dma_channel_config c = dma_channel_get_default_config(dma_chan);
-    channel_config_set_transfer_data_size(&c, DMA_SIZE_32);
-    channel_config_set_read_increment(&c, true);
-    channel_config_set_write_increment(&c, false);
-    channel_config_set_dreq(&c, pio_get_dreq(pio, pio_sm, true));
-
-    dma_channel_configure(
-        dma_chan,
-        &c,
-        &pio->txf[pio_sm],             // Write address (PIO TX FIFO)
-        NULL,                          // Read address (set later)
-        WS2811_LED_STRIP_BUFFER_SIZE,  // Number of transfers
-        false                          // Don't start immediately
-    );
+    ledStripDmaMask = 1u << dma_chan;
 
     // --- Interrupt Configuration ---
+    // Only the primary channel signals completion; the mirrors run in lock step with it.
     dmaSetHandler(dma_id, ws2811LedStripDmaHandler, NVIC_PRIO_WS2811_DMA, 0);
 
-    IOInit(io, OWNER_LED_STRIP, 0);
-    IOConfigGPIO(io, IOCFG_OUT_PP);
-    ledStripIO = io;
+    mirrorCount = 0;
+    for (unsigned i = 0; i < LED_STRIP_MIRROR_MAX; i++) {
+        const ioTag_t mirrorTag = ledStripMirrorIoTags[i];
+        if (!mirrorTag || (DEFIO_TAG_PIN(mirrorTag) >= 32) != (pinIndex >= 32)) {
+            continue;
+        }
+        const dmaIdentifier_e mirrorDmaId = ws2811LedStripOutputInit(pio, offset, mirrorTag, RESOURCE_INDEX(i + 1));
+        if (mirrorDmaId != DMA_NONE) {
+            mirrorDmaChans[mirrorCount] = DMA_IDENTIFIER_TO_CHANNEL(mirrorDmaId);
+            ledStripDmaMask |= 1u << mirrorDmaChans[mirrorCount];
+            mirrorCount++;
+        }
+    }
+
+    ledStripIO = IOGetByTag(ledStripIoTag);
     return true;
 }
 
@@ -207,8 +268,12 @@ void ws2811LedStripStartTransfer(void)
     // Set the read address to the led_data buffer
     dma_channel_set_read_addr(dma_chan, led_data, false);
     dma_channel_set_trans_count(dma_chan, WS2811_LED_STRIP_BUFFER_SIZE, false);
-    // Start the DMA transfer
-    dma_channel_start(dma_chan);
+    for (unsigned i = 0; i < mirrorCount; i++) {
+        dma_channel_set_read_addr(mirrorDmaChans[i], led_data, false);
+        dma_channel_set_trans_count(mirrorDmaChans[i], WS2811_LED_STRIP_BUFFER_SIZE, false);
+    }
+    // Start the DMA transfer(s)
+    dma_start_channel_mask(ledStripDmaMask);
 }
 
 void ws2811LedStripUpdateTransferBuffer(const rgbColor24bpp_t *color, unsigned ledIndex)

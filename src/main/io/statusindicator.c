@@ -26,7 +26,42 @@
 #include "drivers/light_led.h"
 #include "drivers/time.h"
 
+#ifdef USE_STATUS_LED_WS2812
+#include "fc/runtime_config.h"
+#include "rx/rx.h"
+#endif
+
 #include "statusindicator.h"
+
+#ifdef USE_STATUS_LED_WS2812
+// Colours are 0xRRGGBB, kept dim as the pixel sits next to the camera/VTX
+#ifndef STATUS_LED_WS2812_ARMED
+#define STATUS_LED_WS2812_ARMED     0x400000    // red
+#endif
+#ifndef STATUS_LED_WS2812_WARNING
+#define STATUS_LED_WS2812_WARNING   0x402000    // amber
+#endif
+#ifndef STATUS_LED_WS2812_RX_OK
+#define STATUS_LED_WS2812_RX_OK     0x003000    // green
+#endif
+#ifndef STATUS_LED_WS2812_RX_LOST
+#define STATUS_LED_WS2812_RX_LOST   0x000040    // blue
+#endif
+
+// LED0 is on when armed and flashes while arming is disabled (and during init).
+// When it is off, the pixel shows the receiver link instead of going dark:
+//   solid red          armed
+//   solid green        disarmed, link up, ready to arm
+//   amber/green flash  arming disabled, link up
+//   amber/blue flash   arming disabled, no link (or binding)
+uint32_t statusLedWs2812Colour(bool on)
+{
+    if (on) {
+        return ARMING_FLAG(ARMED) ? STATUS_LED_WS2812_ARMED : STATUS_LED_WS2812_WARNING;
+    }
+    return isRxReceivingSignal() ? STATUS_LED_WS2812_RX_OK : STATUS_LED_WS2812_RX_LOST;
+}
+#endif
 
 static uint32_t warningLedTimer = 0;
 
