@@ -26,6 +26,8 @@
 
 #include <string.h>
 
+#include "platform.h"
+
 #include "md5.h"
 
 static const uint32_t md5K[64] = {
