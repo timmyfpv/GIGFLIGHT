@@ -102,14 +102,18 @@ const uint8_t * tud_descriptor_configuration_cb(uint8_t index)
   return pico_msc_active ? msc_only_configuration : cdc_only_configuration;
 }
 
+#ifndef USBD_MANUFACTURER_STRING
+#define USBD_MANUFACTURER_STRING FC_FIRMWARE_NAME
+#endif
+
 // String descriptors
 static char const* string_desc_arr[] = {
   (const char[]){ 0x09, 0x04 }, // 0: English (0x0409)
-  FC_FIRMWARE_NAME,             // 1: Manufacturer
+  USBD_MANUFACTURER_STRING,     // 1: Manufacturer
   USBD_PRODUCT_STRING,          // 2: Product
   "123456",                    // 3: Serial (placeholder)
-  "Betaflight CDC",            // 4: CDC Interface
-  "Betaflight MSC",            // 5: MSC Interface
+  "GIGFLIGHT CDC",             // 4: CDC Interface
+  "GIGFLIGHT MSC",             // 5: MSC Interface
 };
 
 static uint16_t _desc_str[32];

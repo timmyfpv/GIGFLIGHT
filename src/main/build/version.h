@@ -31,7 +31,7 @@
 #define FC_VERSION_YEAR             2026
 // The month the release is made
 #define FC_VERSION_MONTH            1
-// Increment when a bug-fix release is made (1 for initial YYYY.MM.X release)
+// Increment when a bug-fix release is made (0 for initial YYYY.MM.X release)
 #define FC_VERSION_PATCH_LEVEL      0
 // Optional suffix for pre-releases (alpha, beta, rc1, etc). Use empty value (not "") for final releases
 #define FC_VERSION_SUFFIX
@@ -42,7 +42,6 @@
 #define FC_PP_HAS_COMMA_I(_0,_1,_2,...) _2
 #define FC_PP_TRIGGER_PARENTHESIS_(...) ,
 #define FC_PP_IS_EMPTY_SIMPLE(...) FC_PP_HAS_COMMA(FC_PP_TRIGGER_PARENTHESIS_ __VA_ARGS__ (/*empty*/))
-
 //  Generate FC_VERSION_SUFFIX_STR
 #if FC_PP_IS_EMPTY_SIMPLE(FC_VERSION_SUFFIX)
 # define FC_VERSION_SUFFIX_STR ""

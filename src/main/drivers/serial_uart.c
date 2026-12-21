@@ -102,6 +102,26 @@ UART_BUFFERS(9);
 UART_BUFFERS(10);
 #endif
 
+#ifdef USE_UART11
+UART_BUFFERS(11);
+#endif
+
+#ifdef USE_UART12
+UART_BUFFERS(12);
+#endif
+
+#ifdef USE_UART13
+UART_BUFFERS(13);
+#endif
+
+#ifdef USE_UART14
+UART_BUFFERS(14);
+#endif
+
+#ifdef USE_UART15
+UART_BUFFERS(15);
+#endif
+
 #ifdef USE_LPUART1
 UART_BUFFERS(Lp1);  // TODO - maybe some other naming scheme ?
 #endif
@@ -200,6 +220,21 @@ uartDeviceIdx_e uartDeviceIdxFromIdentifier(serialPortIdentifier_e identifier)
 #ifdef USE_UART10
         _R(SERIAL_PORT_USART10, UARTDEV_10),
 #endif
+#ifdef USE_UART11
+        _R(SERIAL_PORT_UART11, UARTDEV_11),
+#endif
+#ifdef USE_UART12
+        _R(SERIAL_PORT_UART12, UARTDEV_12),
+#endif
+#ifdef USE_UART13
+        _R(SERIAL_PORT_UART13, UARTDEV_13),
+#endif
+#ifdef USE_UART14
+        _R(SERIAL_PORT_UART14, UARTDEV_14),
+#endif
+#ifdef USE_UART15
+        _R(SERIAL_PORT_UART15, UARTDEV_15),
+#endif
     };
 #undef _R
     if (identifier >= 0 && identifier < (int)ARRAYLEN(uartMap)) {
@@ -252,7 +287,7 @@ uartDevice_t *uartDeviceFromIdentifier(serialPortIdentifier_e identifier)
     return deviceIdx != UARTDEV_INVALID ? &uartDevice[deviceIdx] : NULL;
 }
 
-static inline portMode_e uartSanitizeMode(const uartDevice_t *uartDevice, portMode_e mode, portOptions_e options)
+static portMode_e uartSanitizeMode(const uartDevice_t *uartDevice, portMode_e mode, portOptions_e options)
 {
     if (!uartDevice->tx.pin) {
         mode &= ~MODE_TX;
@@ -265,7 +300,7 @@ static inline portMode_e uartSanitizeMode(const uartDevice_t *uartDevice, portMo
     return mode;
 }
 
-static inline bool uartCanWrite(const uartPort_t *uartPort)
+static bool uartCanWrite(const uartPort_t *uartPort)
 {
     const uartDevice_t *uartDevice = container_of(uartPort, uartDevice_t, port);
     return (uartPort->port.mode & MODE_TX) && uartDevice->tx.pin;
@@ -275,6 +310,13 @@ serialPort_t *uartOpen(serialPortIdentifier_e identifier, serialReceiveCallbackP
 {
     uartDevice_t *uartDevice = uartDeviceFromIdentifier(identifier);
     if (!uartDevice) {
+        return NULL;
+    }
+    // A UART can be compiled in (USE_UARTx) yet have no usable pins for the
+    // configured port - e.g. a config assigns a pin that is missing from the
+    // hardware table. uartPinConfigure() then leaves ->hardware NULL, and
+    // serialUART() would dereference it and hard fault. Bail out cleanly.
+    if (!uartDevice->hardware) {
         return NULL;
     }
     // fill identifier early, so initialization code can use it
@@ -324,12 +366,7 @@ static uint32_t uartTotalRxBytesWaiting(const serialPort_t *instance)
 
 #ifdef USE_DMA
     if (uartPort->rxDMAResource) {
-        // XXX Could be consolidated
-#ifdef USE_HAL_DRIVER
-        uint32_t rxDMAHead = __HAL_DMA_GET_COUNTER(uartPort->Handle.hdmarx);
-#else
-        uint32_t rxDMAHead = xDMA_GetCurrDataCounter(uartPort->rxDMAResource);
-#endif
+        uint32_t rxDMAHead = dmaGetDataLength(uartPort->rxDMAResource);
 
         // uartPort->rxDMAPos and rxDMAHead represent distances from the end
         // of the buffer.  They count DOWN as they advance.
@@ -366,11 +403,7 @@ static uint32_t uartTotalTxBytesFree(const serialPort_t *instance)
          * When we queue up a DMA request, we advance the Tx buffer tail before the transfer finishes, so we must add
          * the remaining size of that in-progress transfer here instead:
          */
-#ifdef USE_HAL_DRIVER
-        bytesUsed += __HAL_DMA_GET_COUNTER(uartPort->Handle.hdmatx);
-#else
-        bytesUsed += xDMA_GetCurrDataCounter(uartPort->txDMAResource);
-#endif
+        bytesUsed += dmaGetDataLength(uartPort->txDMAResource);
 
         /*
          * If the Tx buffer is being written to very quickly, we might have advanced the head into the buffer
@@ -592,6 +625,26 @@ UART_IRQHandler(UART, 9, UARTDEV_9)  // UART9 Rx/Tx IRQ Handler
 
 #ifdef USE_UART10
 UART_IRQHandler(USART, 10, UARTDEV_10) // UART10 Rx/Tx IRQ Handler
+#endif
+
+#ifdef USE_UART11
+UART_IRQHandler(UART, 11, UARTDEV_11) // UART11 Rx/Tx IRQ Handler
+#endif
+
+#ifdef USE_UART12
+UART_IRQHandler(UART, 12, UARTDEV_12) // UART12 Rx/Tx IRQ Handler
+#endif
+
+#ifdef USE_UART13
+UART_IRQHandler(UART, 13, UARTDEV_13) // UART13 Rx/Tx IRQ Handler
+#endif
+
+#ifdef USE_UART14
+UART_IRQHandler(UART, 14, UARTDEV_14) // UART14 Rx/Tx IRQ Handler
+#endif
+
+#ifdef USE_UART15
+UART_IRQHandler(UART, 15, UARTDEV_15) // UART15 Rx/Tx IRQ Handler
 #endif
 
 #ifdef USE_LPUART1

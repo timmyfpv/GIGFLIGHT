@@ -66,6 +66,7 @@ extern "C" {
     #include "telemetry/smartport.h"
     #include "sensors/acceleration.h"
     #include "sensors/barometer.h"
+    #include "sensors/compass.h"
 
     rssiSource_e rssiSource;
     bool handleMspFrame(uint8_t *frameStart, uint8_t frameLength, uint8_t *skipsBeforeResponse);
@@ -98,6 +99,7 @@ extern "C" {
 
     uint32_t dummyTimeUs;
     baro_t baro;
+    mag_t mag;
 }
 
 #include "unittest_macros.h"
@@ -228,10 +230,10 @@ TEST(CrossFireMSPTest, WriteResponseTest)
 
 }
 
-void testSendMspResponse(uint8_t *payload, const uint8_t )
+void testSendMspResponse(uint8_t *payload, const uint8_t payloadSize)
 {
     sbuf_t *plOut = sbufInit(&payloadOutputBuf, payloadOutput, payloadOutput + 64);
-    sbufWriteData(plOut, payload, *payload + 64);
+    sbufWriteData(plOut, payload, payloadSize);
     sbufSwitchToReader(&payloadOutputBuf, payloadOutput);
 }
 
@@ -332,4 +334,6 @@ extern "C" {
     bool IS_RC_MODE_ACTIVE(boxId_e) { return false; }
 
     bool gpsRescueIsConfigured(void) { return false; }
+
+    void schedulerIgnoreTaskExecTime(void) {}
 }
