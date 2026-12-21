@@ -47,6 +47,8 @@
 #define JEDEC_ID_WINBOND_W25Q128JV_QUADSPI      0xEF7018
 #define JEDEC_ID_WINBOND_W25Q16JV_SPI           0xEF4015
 #define JEDEC_ID_WINBOND_W25Q16JV_DTR_SPI       0xEF7015
+#define JEDEC_ID_WINBOND_W25Q32JV_SPI           0xEF4016
+#define JEDEC_ID_WINBOND_W25Q64JV_SPI           0xEF4017
 #define JEDEC_ID_BOYAMICRO_BY25Q128ES_SPI       0x684018
 #define JEDEC_ID_FMSH_FM25Q64A_SPI              0xA14017
 #define JEDEC_ID_FMSH_FM25Q128A_SPI             0xA14018
@@ -272,6 +274,7 @@ MMFLASH_CODE_NOINLINE bool w25q128fv_identify(flashDevice_t *fdevice, uint32_t j
 {
     switch (jedecID) {
     case JEDEC_ID_FMSH_FM25Q64A_SPI:
+    case JEDEC_ID_WINBOND_W25Q64JV_SPI:
         fdevice->geometry.sectors           = 128;
         fdevice->geometry.pagesPerSector    = 256;
         fdevice->geometry.pageSize          = 256;
@@ -294,6 +297,13 @@ MMFLASH_CODE_NOINLINE bool w25q128fv_identify(flashDevice_t *fdevice, uint32_t j
         fdevice->geometry.pagesPerSector    = 256;
         fdevice->geometry.pageSize          = 256;
         // = 33554432 256MBit 32MB
+        break;
+
+    case JEDEC_ID_WINBOND_W25Q32JV_SPI:
+        fdevice->geometry.sectors           = 64;
+        fdevice->geometry.pagesPerSector    = 256;
+        fdevice->geometry.pageSize          = 256;
+        // = 4194304 32MBit 4MB
         break;
 
     case JEDEC_ID_WINBOND_W25Q16JV_DTR_SPI:
