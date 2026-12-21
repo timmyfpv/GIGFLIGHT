@@ -33,6 +33,8 @@ extern "C" {
     #include "drivers/io.h"
     #include "common/filter.h"
 
+    #include "fc/runtime_config.h"
+
     #include "pg/pg.h"
     #include "pg/pg_ids.h"
     #include "pg/rx_spi.h"
@@ -54,6 +56,8 @@ extern "C" {
 
     static rxRuntimeState_t config = rxRuntimeState_t();
     static rxSpiExtiConfig_t extiConfig;
+    static uint32_t simulatedMillis = 0;
+    static int saveConfigCount = 0;
     static const rxSpiConfig_t injectedConfig = {
         .rx_spi_protocol = 0,
         .rx_spi_id = 0,
@@ -456,9 +460,44 @@ TEST(RxSpiExpressLrsUnitTest, Test4bSwitchDecode)
     EXPECT_EQ(1500, convertSwitchNb(255, 15));
 }
 
+// A flash write stalls the flight loop, so a changed link setting is only saved once disarmed
+TEST(RxSpiExpressLrsUnitTest, TestConfigSaveWaitsForDisarm)
+{
+    uint8_t payload[ELRS_RX_TX_BUFF_SIZE];
+
+    receiver = empty;
+    rxExpressLrsSpiConfigMutable()->domain = ISM2400;
+    expressLrsSpiInit(&injectedConfig, &config, &extiConfig);
+    saveConfigCount = 0;
+
+    receiver.configChanged = true;
+    ENABLE_ARMING_FLAG(ARMED);
+    for (int i = 0; i < 5; i++) {
+        simulatedMillis += ELRS_CONFIG_CHECK_MS + 1;
+        expressLrsDataReceived(payload);
+    }
+    EXPECT_EQ(0, saveConfigCount);
+    EXPECT_TRUE(receiver.configChanged);
+
+    DISABLE_ARMING_FLAG(ARMED);
+    simulatedMillis += ELRS_CONFIG_CHECK_MS + 1;
+    expressLrsDataReceived(payload);
+    EXPECT_EQ(1, saveConfigCount);
+    EXPECT_FALSE(receiver.configChanged);
+
+    // Saved once only
+    simulatedMillis += ELRS_CONFIG_CHECK_MS + 1;
+    expressLrsDataReceived(payload);
+    EXPECT_EQ(1, saveConfigCount);
+
+    simulatedMillis = 0;
+}
+
 // STUBS
 
 extern "C" {
+
+    uint8_t armingFlags;
 
     uint8_t systemState;
     int16_t *debug;
@@ -470,14 +509,14 @@ extern "C" {
     void setRssiDirect(uint16_t , rssiSource_e ) {}
 
     uint32_t micros(void) { return 0; }
-    uint32_t millis(void) { return 0; }
+    uint32_t millis(void) { return simulatedMillis; }
 
     bool IORead(IO_t ) { return true; }
     IO_t IOGetByTag(ioTag_t ) { return (IO_t)1; }
     void IOHi(IO_t ) {}
     void IOLo(IO_t ) {}
 
-    void saveConfigAndNotify(void) {}
+    void saveConfigAndNotify(void) { saveConfigCount++; }
 
     void rxSpiCommonIOInit(const rxSpiConfig_t *) {}
     void rxSpiLedBlinkRxLoss(rx_spi_received_e ) {}

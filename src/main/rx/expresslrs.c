@@ -58,6 +58,7 @@
 #include "config/feature.h"
 
 #include "fc/init.h"
+#include "fc/runtime_config.h"
 
 #include "pg/pg.h"
 #include "pg/pg_ids.h"
@@ -1110,7 +1111,8 @@ static void handleConfigUpdate(const uint32_t timeStampMs)
 {
     if ((timeStampMs - receiver.configCheckedAtMs) > ELRS_CONFIG_CHECK_MS) {
         receiver.configCheckedAtMs = timeStampMs;
-        if (receiver.configChanged) {
+        // Writing flash stalls the flight loop, so keep the change pending until disarmed
+        if (receiver.configChanged && !ARMING_FLAG(ARMED)) {
 #ifdef USE_RX_SPI_MULTICORE
             // Flash is written from core 0, which then re-initialises the receiver
             deferredConfigSave = true;
@@ -1250,7 +1252,8 @@ rx_spi_received_e expressLrsDataReceived(uint8_t *payloadBuffer)
 #ifdef USE_RX_SPI_MULTICORE
 void expressLrsProcessDeferred(void)
 {
-    if (deferredConfigSave) {
+    // Checked again here in case of arming since core 1 made the request
+    if (deferredConfigSave && !ARMING_FLAG(ARMED)) {
         deferredConfigSave = false;
         // Stops the receiver on core 1 (rxSpiStop) and parks core 1 during the write
         saveConfigAndNotify();
