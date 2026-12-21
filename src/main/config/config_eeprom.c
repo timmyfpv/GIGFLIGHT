@@ -750,10 +750,10 @@ static bool activateWrittenRedundantConfigSlot(int slot)
 static bool writeSettingsToEEPROM(void)
 {
     bool configChanged = !isEEPROMVersionValid() || !isEEPROMStructureValid();
-    bool mirrorConfig = false;
     bool dirtyConfig = configChanged;
 
 #if defined(USE_REDUNDANT_CONFIG) && defined(CONFIG_IN_FLASH)
+    bool mirrorConfig = false;
     if (!activeConfigIsRedundant) {
         configChanged = true;
         dirtyConfig = true;
