@@ -79,6 +79,13 @@ Packet rate, switch mode and telemetry ratio follow the TX (set them in the
 TX Lua / ELRS web UI). The Configurator Receiver tab also works: Receiver mode
 SPI, provider ExpressLRS, bind phrase field.
 
+## Configurator
+
+Use the GIGFLIGHT Configurator. It only connects to firmware that reports the `GIGF` identifier and
+answers `MSP2_GIGFLIGHT_COMPAT` (0x4749) with a compatibility level it supports. When a change would
+make an older configurator read or write settings wrongly, raise `GIGFLIGHT_COMPAT_LEVEL` in
+`src/main/msp/msp_protocol_v2_gigflight.h` and the supported range in the configurator together.
+
 ## To check on the bench
 
 1. **Gyro alignment** set to `CW90_DEG_FLIP`, assuming "forward" is the top edge

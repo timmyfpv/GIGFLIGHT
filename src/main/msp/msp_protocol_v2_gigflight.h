@@ -1,0 +1,33 @@
+/*
+ * This file is part of Cleanflight, Betaflight and INAV.
+ *
+ * Cleanflight and Betaflight are free software. You can redistribute
+ * this software and/or modify this software under the terms of the
+ * GNU General Public License as published by the Free Software
+ * Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * Cleanflight, Betaflight and INAV are distributed in the hope that they
+ * will be useful, but WITHOUT ANY WARRANTY; without even the implied
+ * warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this software.
+ *
+ * If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+// GIGFLIGHT's own MSP v2 messages. 0x47xx ("G") is outside the ranges that Betaflight (0x3000),
+// INAV (0x2000) and the common set (0x1000) use, so merging upstream cannot collide with it.
+
+// Sent by the GIGFLIGHT Configurator while it connects. Reply: U16 GIGFLIGHT_COMPAT_LEVEL.
+#define MSP2_GIGFLIGHT_COMPAT               0x4749
+
+// Raise this when a change makes an older GIGFLIGHT Configurator read or write settings wrongly
+// (a changed MSP payload, a renumbered enum, a setting with a new meaning). The configurator holds
+// the range of levels it supports and refuses to connect outside it. Additions that an older
+// configurator can ignore do not need a new level.
+#define GIGFLIGHT_COMPAT_LEVEL              1

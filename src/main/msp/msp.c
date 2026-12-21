@@ -112,6 +112,7 @@
 #include "msp/msp_protocol.h"
 #include "msp/msp_protocol_v2_betaflight.h"
 #include "msp/msp_protocol_v2_common.h"
+#include "msp/msp_protocol_v2_gigflight.h"
 #include "msp/msp_serial.h"
 
 #include "osd/osd.h"
@@ -706,6 +707,10 @@ RAM_CODE static bool mspCommonProcessOutCommand(mspDescriptor_t srcDesc, int16_t
             // this reply was 3 bytes up to and including API 1.46; keep that shape for HD VTXs
             sbufWritePString(dst, FC_VERSION_STRING);
         }
+        break;
+
+    case MSP2_GIGFLIGHT_COMPAT:
+        sbufWriteU16(dst, GIGFLIGHT_COMPAT_LEVEL);
         break;
 
     case MSP2_MCU_INFO: {
