@@ -26,6 +26,7 @@
 #include "platform.h"
 
 #include "tusb_config.h"
+#include "pico/unique_id.h"
 #include <string.h>
 
 #define _STDIO_H_
@@ -111,7 +112,7 @@ static char const* string_desc_arr[] = {
   (const char[]){ 0x09, 0x04 }, // 0: English (0x0409)
   USBD_MANUFACTURER_STRING,     // 1: Manufacturer
   USBD_PRODUCT_STRING,          // 2: Product
-  "123456",                    // 3: Serial (placeholder)
+  NULL,                        // 3: Board ID, generated below
   "GIGFLIGHT CDC",             // 4: CDC Interface
   "GIGFLIGHT MSC",             // 5: MSC Interface
 };
@@ -129,6 +130,12 @@ uint16_t const* tud_descriptor_string_cb(uint8_t index, uint16_t langid)
   } else {
     if (index >= sizeof(string_desc_arr)/sizeof(string_desc_arr[0])) return NULL;
     const char* str = string_desc_arr[index];
+    char serial[2 * PICO_UNIQUE_BOARD_ID_SIZE_BYTES + 1];
+    if (index == 3) {
+      // Same byte order as MSP_UID, preserving leading zeros.
+      pico_get_unique_board_id_string(serial, sizeof(serial));
+      str = serial;
+    }
     chr_count = (uint8_t) strlen(str);
     if (chr_count > 31) chr_count = 31;
     for (uint8_t i = 0; i < chr_count; i++) {
