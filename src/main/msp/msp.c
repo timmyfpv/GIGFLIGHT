@@ -709,6 +709,14 @@ RAM_CODE static bool mspCommonProcessOutCommand(mspDescriptor_t srcDesc, int16_t
         }
         break;
 
+#ifdef USE_GIGFLIGHT_LED_LANES
+    case MSP2_GIGFLIGHT_LED_LANES:
+        sbufWriteU8(dst, ledLaneMask());
+        sbufWriteU8(dst, LED_STRIP_MAX_LENGTH);
+        sbufWriteData(dst, ledLanes(), sizeof(ledLanes_t));
+        break;
+#endif
+
     case MSP2_GIGFLIGHT_COMPAT:
         sbufWriteU16(dst, GIGFLIGHT_COMPAT_LEVEL);
         break;
@@ -4270,6 +4278,25 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
 #endif
 
 #ifdef USE_LED_STRIP
+#ifdef USE_GIGFLIGHT_LED_LANES
+    case MSP2_GIGFLIGHT_SET_LED_LANES: {
+        ledLanes_t next;
+        if (ARMING_FLAG(ARMED) || dataSize != sizeof(next)) {
+            return MSP_RESULT_ERROR;
+        }
+        sbufReadData(src, &next, sizeof(next));
+        for (unsigned n = 0; n < ARRAYLEN(next.lane); n++) {
+            const uint8_t *lane = next.lane[n];
+            if (lane[LANE_MODE] > LANE_OFF || lane[LANE_BRIGHTNESS] > 100 || !lane[LANE_LENGTH]
+                || lane[LANE_START] + lane[LANE_LENGTH] > LED_STRIP_MAX_LENGTH) {
+                return MSP_RESULT_ERROR;
+            }
+        }
+        *ledLanesMutable() = next;
+        ledLanesRefresh();
+        break;
+    }
+#endif
     case MSP_SET_LED_STRIP_CONFIG:
         {
             i = sbufReadU8(src);

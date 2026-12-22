@@ -1470,6 +1470,12 @@ const clivalue_t valueTable[] = {
 
 // PG_LED_STRIP_CONFIG
 #ifdef USE_LED_STRIP
+#ifdef USE_GIGFLIGHT_LED_LANES
+    { "led_lane_1", VAR_UINT8 | MASTER_VALUE | MODE_ARRAY, .config.array.length = LANE_SIZE, PG_GIGFLIGHT_LED_LANES, offsetof(ledLanes_t, lane[0]) },
+    { "led_lane_2", VAR_UINT8 | MASTER_VALUE | MODE_ARRAY, .config.array.length = LANE_SIZE, PG_GIGFLIGHT_LED_LANES, offsetof(ledLanes_t, lane[1]) },
+    { "led_lane_3", VAR_UINT8 | MASTER_VALUE | MODE_ARRAY, .config.array.length = LANE_SIZE, PG_GIGFLIGHT_LED_LANES, offsetof(ledLanes_t, lane[2]) },
+    { "led_lane_4", VAR_UINT8 | MASTER_VALUE | MODE_ARRAY, .config.array.length = LANE_SIZE, PG_GIGFLIGHT_LED_LANES, offsetof(ledLanes_t, lane[3]) },
+#endif
     { "ledstrip_visual_beeper",     VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_OFF_ON }, PG_LED_STRIP_CONFIG, offsetof(ledStripConfig_t, ledstrip_visual_beeper) },
     { "ledstrip_visual_beeper_color",VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_LEDSTRIP_COLOR }, PG_LED_STRIP_CONFIG, offsetof(ledStripConfig_t, ledstrip_visual_beeper_color) },
     { "ledstrip_grb_rgb",           VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_RGB_GRB }, PG_LED_STRIP_CONFIG, offsetof(ledStripConfig_t, ledstrip_grb_rgb) },

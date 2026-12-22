@@ -189,6 +189,20 @@ typedef struct ledStripConfig_s {
 
 PG_DECLARE(ledStripConfig_t, ledStripConfig);
 
+#if defined(LED_STRIP_MIRROR3_PIN)
+#define USE_GIGFLIGHT_LED_LANES
+enum { LANE_MODE, LANE_RED, LANE_GREEN, LANE_BLUE, LANE_BRIGHTNESS, LANE_START, LANE_LENGTH, LANE_SIZE };
+enum { LANE_PROFILE, LANE_SOLID, LANE_OFF };
+typedef struct {
+    uint8_t lane[4][LANE_SIZE];
+} ledLanes_t;
+PG_DECLARE(ledLanes_t, ledLanes);
+uint8_t ledLaneMask(void);
+bool ledLanesEnabled(void);
+void ledLanesRefresh(void);
+#endif
+
+
 #if defined(USE_LED_STRIP_STATUS_MODE)
 typedef struct ledStripStatusModeConfig_s {
     ledConfig_t ledConfigs[LED_STRIP_MAX_LENGTH];

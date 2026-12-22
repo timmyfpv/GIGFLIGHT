@@ -31,9 +31,14 @@ tools/picotool/picotool load -x obj/gigflight_*_GIGFPV_AIO.uf2
 
 Each is a `#define` in the board config; remove it to revert.
 
-- `LED_STRIP_MIRROR1..3_PIN`: the LED strip data is sent to all four LED
-  connectors at once (one PIO state machine + DMA channel per pin, started
-  together). Configure the strip in the LED Strip tab as normal.
+- Each connector has a PIO state machine and DMA channel. By default all
+  four follow the same grid. Use the LEDs page to give each connector its
+  own grid range, solid RGB colour, brightness and length, or switch it off.
+  LEDLOW blanks all outputs. Solid colour replaces grid effects and warnings.
+  The CLI arrays `led_lane_1` through `led_lane_4` contain mode (0 profile,
+  1 solid, 2 off), R, G, B, brightness percent, zero-based start and count.
+  MSP2 0x474A returns a bit mask of allocated lanes, capacity and these 28 bytes.
+  0x474B updates all four rows in RAM. EEPROM_WRITE persists them.
 - `USE_STATUS_LED_WS2812`: the on-board WS2812 is LED0. Colours:
   solid red = armed, solid green = ready (link up), amber flashing = arming
   disabled (alternates with green if link up, blue if no link / binding).

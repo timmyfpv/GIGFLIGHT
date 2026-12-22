@@ -180,6 +180,22 @@ static hsvColor_t getHsvFromVtxFrequency(uint16_t freq)
 
 PG_REGISTER_WITH_RESET_FN(ledStripConfig_t, ledStripConfig, PG_LED_STRIP_CONFIG, 3);
 
+#ifdef USE_GIGFLIGHT_LED_LANES
+PG_REGISTER_WITH_RESET_FN(ledLanes_t, ledLanes, PG_GIGFLIGHT_LED_LANES, 0);
+void pgResetFn_ledLanes(ledLanes_t *config)
+{
+    for (unsigned i = 0; i < 4; i++) {
+        config->lane[i][LANE_BRIGHTNESS] = 100;
+        config->lane[i][LANE_LENGTH] = LED_STRIP_MAX_LENGTH;
+    }
+}
+
+static bool lanesChanged;
+bool ledLanesEnabled(void) { return ledStripEnabled; }
+void ledLanesRefresh(void) { lanesChanged = true; }
+#endif
+
+
 // Default LED strip brightness (percent). A target may lower this, e.g. when a
 // single bright addressable LED is used as a status indicator.
 #ifndef LED_STRIP_DEFAULT_BRIGHTNESS
@@ -1385,6 +1401,11 @@ void ledStripEnable(void)
 {
     ws2811LedStripEnable();
 
+#ifdef USE_GIGFLIGHT_LED_LANES
+    if (!ledStripEnabled) {
+        ledLanesRefresh();
+    }
+#endif
     ledStripEnabled = true;
 }
 
@@ -1568,6 +1589,13 @@ void ledStripUpdate(timeUs_t currentTimeUs) {
                     break;
             }
 
+#ifdef USE_GIGFLIGHT_LED_LANES
+            // A solid lane also works with an empty grid and no active effect timers.
+            if (lanesChanged && ledProfileSequence != LED_PROFILE_FAST) {
+                lanesChanged = false;
+                ledProfileSequence = LED_PROFILE_ADVANCE;
+            }
+#endif
             if (ledProfileSequence == LED_PROFILE_SLOW) {
                 // No timer was ready so no work was done
                 schedulerIgnoreTaskExecTime();

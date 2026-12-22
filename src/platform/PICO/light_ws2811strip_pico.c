@@ -56,8 +56,11 @@ static ledStripFormatRGB_e ledStripFormat = LED_GRB; // Default format is RGB
 // DMA channel
 static uint8_t dma_chan;
 
-// Optional mirror outputs: further pins carrying the same strip data, each driven by
-// its own state machine and DMA channel from the shared buffer, started together.
+#ifdef LED_STRIP_MIRROR3_PIN
+#include "io/ledstrip.h"
+#endif
+
+// Each output has a PIO state machine and a DMA channel. All start together.
 // The primary output takes one state machine, leaving three in the PIO block.
 #define LED_STRIP_MIRROR_MAX 3
 
@@ -83,6 +86,13 @@ static uint32_t ledStripDmaMask;
 
 // Buffer to hold the LED color data
 static uint32_t led_data[WS2811_LED_STRIP_BUFFER_SIZE];
+#ifdef USE_GIGFLIGHT_LED_LANES
+static uint8_t mirrorLane[LED_STRIP_MIRROR_MAX];
+static uint8_t laneMask;
+static uint32_t laneBuffer[4][WS2811_LED_STRIP_BUFFER_SIZE];
+uint8_t ledLaneMask(void) { return laneMask; }
+#endif
+
 static timeUs_t ledStripCompletedTime = 0;
 
 static const uint16_t ws2812_program_instructions[] = {
@@ -235,6 +245,9 @@ bool ws2811LedStripHardwareInit(void)
     dmaSetHandler(dma_id, ws2811LedStripDmaHandler, NVIC_PRIO_WS2811_DMA, 0);
 
     mirrorCount = 0;
+#ifdef USE_GIGFLIGHT_LED_LANES
+    laneMask = 1;
+#endif
     for (unsigned i = 0; i < LED_STRIP_MIRROR_MAX; i++) {
         const ioTag_t mirrorTag = ledStripMirrorIoTags[i];
         if (!mirrorTag || (DEFIO_TAG_PIN(mirrorTag) >= 32) != (pinIndex >= 32)) {
@@ -244,12 +257,60 @@ bool ws2811LedStripHardwareInit(void)
         if (mirrorDmaId != DMA_NONE) {
             mirrorDmaChans[mirrorCount] = DMA_IDENTIFIER_TO_CHANNEL(mirrorDmaId);
             ledStripDmaMask |= 1u << mirrorDmaChans[mirrorCount];
+#ifdef USE_GIGFLIGHT_LED_LANES
+            // Keep connector numbers stable when a pin or DMA channel is unavailable.
+            mirrorLane[mirrorCount] = i + 1;
+            laneMask |= 1u << (i + 1);
+#endif
             mirrorCount++;
         }
     }
 
     ledStripIO = IOGetByTag(ledStripIoTag);
     return true;
+}
+
+static const uint32_t *laneSource(unsigned index)
+{
+#ifdef USE_GIGFLIGHT_LED_LANES
+    const uint8_t *cfg = ledLanes()->lane[index];
+    const unsigned start = cfg[LANE_START];
+    const unsigned count = cfg[LANE_LENGTH];
+    const unsigned gain = MIN(cfg[LANE_BRIGHTNESS], 100);
+    uint32_t *out = laneBuffer[index];
+    if (!ledLanesEnabled() || cfg[LANE_MODE] >= LANE_OFF || start + count > WS2811_LED_STRIP_BUFFER_SIZE) {
+        memset(out, 0, sizeof(laneBuffer[index]));
+        return out;
+    }
+    if (cfg[LANE_MODE] == LANE_SOLID) {
+        const unsigned scale = gain * MIN(ledStripConfig()->ledstrip_brightness, 100);
+        const uint8_t r = cfg[LANE_RED] * scale / 10000;
+        const uint8_t g = cfg[LANE_GREEN] * scale / 10000;
+        const uint8_t b = cfg[LANE_BLUE] * scale / 10000;
+        const uint32_t pixel = ledStripFormat == LED_RGB ? urgb_u32(r, g, b)
+            : ledStripFormat == LED_GRBW ? urgbw_u32(r, g, b, MIN(r, MIN(g, b))) : ugrb_u32(g, r, b);
+        for (unsigned i = 0; i < count; i++) {
+            out[i] = pixel;
+        }
+    } else {
+        if (gain == 100 && count == WS2811_LED_STRIP_BUFFER_SIZE) {
+            return led_data;
+        }
+        for (unsigned i = 0; i < count; i++) {
+            const uint32_t pixel = led_data[start + i];
+            uint32_t scaled = 0;
+            for (unsigned shift = 0; shift < 32; shift += 8) {
+                scaled |= (((pixel >> shift) & 255u) * gain / 100u) << shift;
+            }
+            out[i] = scaled;
+        }
+    }
+    memset(out + count, 0, (WS2811_LED_STRIP_BUFFER_SIZE - count) * sizeof(*out));
+    return out;
+#else
+    UNUSED(index);
+    return led_data;
+#endif
 }
 
 void ws2811LedStripStartTransfer(void)
@@ -266,10 +327,14 @@ void ws2811LedStripStartTransfer(void)
     }
 
     // Set the read address to the led_data buffer
-    dma_channel_set_read_addr(dma_chan, led_data, false);
+    dma_channel_set_read_addr(dma_chan, laneSource(0), false);
     dma_channel_set_trans_count(dma_chan, WS2811_LED_STRIP_BUFFER_SIZE, false);
     for (unsigned i = 0; i < mirrorCount; i++) {
+#ifdef USE_GIGFLIGHT_LED_LANES
+        dma_channel_set_read_addr(mirrorDmaChans[i], laneSource(mirrorLane[i]), false);
+#else
         dma_channel_set_read_addr(mirrorDmaChans[i], led_data, false);
+#endif
         dma_channel_set_trans_count(mirrorDmaChans[i], WS2811_LED_STRIP_BUFFER_SIZE, false);
     }
     // Start the DMA transfer(s)

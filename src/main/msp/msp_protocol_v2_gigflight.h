@@ -25,6 +25,9 @@
 
 // Sent by the GIGFLIGHT Configurator while it connects. Reply: U16 GIGFLIGHT_COMPAT_LEVEL.
 #define MSP2_GIGFLIGHT_COMPAT               0x4749
+#define MSP2_GIGFLIGHT_LED_LANES            0x474A // active mask, pixels, then four lane records
+#define MSP2_GIGFLIGHT_SET_LED_LANES        0x474B // four lane records, persist via EEPROM_WRITE
+
 
 // Raise this when a change makes an older GIGFLIGHT Configurator read or write settings wrongly
 // (a changed MSP payload, a renumbered enum, a setting with a new meaning). The configurator holds
