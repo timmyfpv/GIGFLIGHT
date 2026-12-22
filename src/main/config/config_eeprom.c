@@ -35,6 +35,7 @@
 #include "config/config_streamer_impl.h"
 
 #include "pg/pg.h"
+#include "pg/pg_ids.h"
 #include "config/config.h"
 
 #ifdef CONFIG_IN_SDCARD
@@ -665,8 +666,11 @@ bool loadEEPROM(void)
             }
         } else {
             pgReset(reg);
-
-            success = false;
+            // Older AIO builds have no lane record. Its reset value exactly
+            // reproduces their shared output. Keep all other PG checks strict.
+            if (pgN(reg) != PG_GIGFLIGHT_LED_LANES) {
+                success = false;
+            }
         }
         *reg->fnv_hash = fnv_update(FNV_OFFSET_BASIS, reg->address, pgSize(reg));
     }
