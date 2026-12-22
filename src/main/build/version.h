@@ -30,7 +30,7 @@
 // The year the release is made
 #define FC_VERSION_YEAR             2026
 // The month the release is made
-#define FC_VERSION_MONTH            1
+#define FC_VERSION_MONTH            2
 // Increment when a bug-fix release is made (0 for initial YYYY.MM.X release)
 #define FC_VERSION_PATCH_LEVEL      0
 // Optional suffix for pre-releases (alpha, beta, rc1, etc). Use empty value (not "") for final releases
@@ -50,7 +50,7 @@
 #endif
 // Build the version string from components and suffix
 // this value also used as version string in Makefile
-#define FC_VERSION_STRING "26.0" FC_VERSION_SUFFIX_STR
+#define FC_VERSION_STRING "26.2" FC_VERSION_SUFFIX_STR
 
 extern const char* const targetName;
 
