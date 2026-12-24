@@ -727,6 +727,10 @@ static void readRxChannelsApplyRanges(void)
 
         // sample the channel
         float sample;
+        if (rawChannel >= rxRuntimeState.channelCount) {
+            // a stored map can name a channel that this receiver does not have: no pulse
+            sample = 0;
+        } else
 #if defined(USE_RX_MSP_OVERRIDE)
         if (rxConfig()->msp_override_channels_mask) {
             sample = rxMspOverrideReadRawRc(&rxRuntimeState, rxConfig(), rawChannel);

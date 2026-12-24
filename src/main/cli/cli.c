@@ -4233,30 +4233,38 @@ RAM_CODE static void cliExpressLrsBindPhrase(const char *cmdName, char *cmdline)
 }
 #endif
 
+// Letters in the order of the receiver's channels. A map stored by an older release can use channels
+// that have no place here: those show as '-', which the map command does not accept.
+static void formatMap(char *buf, const rxConfig_t *rxConfig)
+{
+    memset(buf, '-', RX_MAPPABLE_CHANNEL_COUNT);
+    buf[RX_MAPPABLE_CHANNEL_COUNT] = '\0';
+    for (unsigned i = 0; i < RX_MAPPABLE_CHANNEL_COUNT; i++) {
+        if (rxConfig->rcmap[i] < RX_MAPPABLE_CHANNEL_COUNT) {
+            buf[rxConfig->rcmap[i]] = rcChannelLetters[i];
+        }
+    }
+}
+
 static void printMap(dumpFlags_t dumpMask, const rxConfig_t *rxConfig, const rxConfig_t *defaultRxConfig, const char *headingStr)
 {
     bool equalsDefault = true;
-    char buf[16];
-    char bufDefault[16];
-    uint32_t i;
+    char buf[RX_MAPPABLE_CHANNEL_COUNT + 1];
+    char bufDefault[RX_MAPPABLE_CHANNEL_COUNT + 1];
 
     headingStr = cliPrintSectionHeading(dumpMask, false, headingStr);
-    for (i = 0; i < RX_MAPPABLE_CHANNEL_COUNT; i++) {
-        buf[rxConfig->rcmap[i]] = rcChannelLetters[i];
-        if (defaultRxConfig) {
-            bufDefault[defaultRxConfig->rcmap[i]] = rcChannelLetters[i];
-            equalsDefault = equalsDefault && (rxConfig->rcmap[i] == defaultRxConfig->rcmap[i]);
-        }
+    formatMap(buf, rxConfig);
+    if (defaultRxConfig) {
+        formatMap(bufDefault, defaultRxConfig);
+        equalsDefault = !memcmp(rxConfig->rcmap, defaultRxConfig->rcmap, sizeof(rxConfig->rcmap));
     }
-    buf[i] = '\0';
 
     headingStr = cliPrintSectionHeading(dumpMask, !equalsDefault, headingStr);
-    const char *formatMap = "map %s";
+    const char *mapFormat = "map %s";
     if (defaultRxConfig) {
-        bufDefault[i] = '\0';
-        cliDefaultPrintLinef(dumpMask, equalsDefault, formatMap, bufDefault);
+        cliDefaultPrintLinef(dumpMask, equalsDefault, mapFormat, bufDefault);
     }
-    cliDumpPrintLinef(dumpMask, equalsDefault, formatMap, buf);
+    cliDumpPrintLinef(dumpMask, equalsDefault, mapFormat, buf);
 }
 
 RAM_CODE static void cliMap(const char *cmdName, char *cmdline)
@@ -4287,11 +4295,7 @@ RAM_CODE static void cliMap(const char *cmdName, char *cmdline)
         return;
     }
 
-    for (i = 0; i < RX_MAPPABLE_CHANNEL_COUNT; i++) {
-        buf[rxConfig()->rcmap[i]] = rcChannelLetters[i];
-    }
-
-    buf[i] = '\0';
+    formatMap(buf, rxConfig());
     cliPrintLinef("map %s", buf);
 }
 

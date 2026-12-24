@@ -235,17 +235,17 @@ static void validateAndFixConfig(void)
         PG_RESET(serialConfig);
     }
 
-    // Older releases stored any channel map sent over MSP. A channel that does not exist would be read
-    // outside of the received frame, and one used twice would move two sticks at once.
-    uint8_t mapped = 0;
-    for (unsigned i = 0; i < RX_MAPPABLE_CHANNEL_COUNT; i++) {
+    // Older releases stored any channel map sent over MSP. One that cannot be flown, with a stick on a
+    // channel that no receiver has or two sticks on the same one, is replaced. Anything else is what the
+    // pilot flies with and stays: the switches may come from any channel (see readRxChannelsApplyRanges()).
+    uint32_t sticks = 0;
+    for (unsigned i = 0; i < NON_AUX_CHANNEL_COUNT; i++) {
         const uint8_t channel = rxConfig()->rcmap[i];
-        if (channel < RX_MAPPABLE_CHANNEL_COUNT) {
-            mapped |= 1 << channel;
+        if (channel >= MAX_SUPPORTED_RC_CHANNEL_COUNT || (sticks & (1U << channel))) {
+            parseRcChannels("AETR1234", rxConfigMutable());
+            break;
         }
-    }
-    if (mapped != (1 << RX_MAPPABLE_CHANNEL_COUNT) - 1) {
-        parseRcChannels("AETR1234", rxConfigMutable());
+        sticks |= 1U << channel;
     }
 
 #if defined(USE_GPS)
