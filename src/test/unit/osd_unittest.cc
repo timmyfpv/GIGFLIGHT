@@ -787,6 +787,38 @@ TEST_F(OsdTest, TestAlarms)
 }
 
 /*
+ * An alarm can be longer than 32 bits of microseconds (71 minutes), and only colors its own timer.
+ */
+TEST_F(OsdTest, TestTimerAlarmSeverity)
+{
+    // given
+    const uint16_t previousTimers[] = { osdConfig()->timers[OSD_TIMER_1], osdConfig()->timers[OSD_TIMER_2] };
+    osdElementConfigMutable()->item_pos[OSD_ITEM_TIMER_1] = OSD_POS(20, 1) | OSD_PROFILE_1_FLAG;
+    osdConfigMutable()->timers[OSD_TIMER_1] = OSD_TIMER(OSD_TIMER_SRC_ON, OSD_TIMER_PREC_SECOND, 75);
+    osdConfigMutable()->timers[OSD_TIMER_2] = OSD_TIMER(OSD_TIMER_SRC_ON, OSD_TIMER_PREC_SECOND, 1);
+    osdAnalyzeActiveElements();
+
+    // when: only the alarm of the other timer has passed
+    simulationTime = 10 * 60e6 + 0.25e6; // in the visible half of the blinking
+    osdRefresh();
+
+    // then
+    displayPortTestBufferSubstring(20, 1, "%c10:", SYM_ON_M);
+    displayPortTestBufferAttrNoBits(20, 1, DISPLAYPORT_SEVERITY_CRITICAL);
+
+    // when: its own alarm has passed too
+    osdConfigMutable()->timers[OSD_TIMER_1] = OSD_TIMER(OSD_TIMER_SRC_ON, OSD_TIMER_PREC_SECOND, 5);
+    osdRefresh();
+
+    // then
+    displayPortTestBufferAttrBits(20, 1, DISPLAYPORT_SEVERITY_CRITICAL);
+
+    // cleanup
+    osdConfigMutable()->timers[OSD_TIMER_1] = previousTimers[0];
+    osdConfigMutable()->timers[OSD_TIMER_2] = previousTimers[1];
+}
+
+/*
  * Tests the RSSI OSD element.
  */
 TEST_F(OsdTest, TestElementRssi)

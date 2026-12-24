@@ -601,6 +601,14 @@ static timeUs_t osdGetTimerValue(osd_timer_source_e src)
     }
 }
 
+// In seconds: an alarm can be up to 255 minutes, which is more microseconds than fit in 32 bits
+static bool osdIsTimerAlarm(int timerIndex)
+{
+    const uint16_t timer = osdConfig()->timers[timerIndex];
+    const uint32_t alarmSeconds = OSD_TIMER_ALARM(timer) * 60;
+    return alarmSeconds != 0 && osdGetTimerValue(OSD_TIMER_SRC(timer)) / 1000000 >= alarmSeconds;
+}
+
 void osdFormatTimer(char *buff, bool showSymbol, bool usePrecision, int timerIndex)
 {
     const uint16_t timer = osdConfig()->timers[timerIndex];
@@ -1952,16 +1960,13 @@ static void osdElementThrottlePosition(osdElementParms_t *element)
 
 static void osdElementTimer(osdElementParms_t *element)
 {
-    for (int i = 0; i < OSD_TIMER_COUNT; i++) {
-        const uint16_t timer = osdConfig()->timers[i];
-        const timeUs_t time = osdGetTimerValue(OSD_TIMER_SRC(timer));
-        const timeUs_t alarmTime = OSD_TIMER_ALARM(timer) * 60000000; // convert from minutes to us
-        if (alarmTime != 0 && time >= alarmTime) {
-            element->attr = DISPLAYPORT_SEVERITY_CRITICAL;
-        }
+    const int timerIndex = element->item - OSD_ITEM_TIMER_1;
+
+    if (osdIsTimerAlarm(timerIndex)) {
+        element->attr = DISPLAYPORT_SEVERITY_CRITICAL;
     }
 
-    osdFormatTimer(element->buff, true, true, element->item - OSD_ITEM_TIMER_1);
+    osdFormatTimer(element->buff, true, true, timerIndex);
 }
 
 #ifdef USE_VTX_COMMON
@@ -2789,10 +2794,7 @@ void osdUpdateAlarms(void)
 #endif //USE_GPS
 
     for (int i = 0; i < OSD_TIMER_COUNT; i++) {
-        const uint16_t timer = osdConfig()->timers[i];
-        const timeUs_t time = osdGetTimerValue(OSD_TIMER_SRC(timer));
-        const timeUs_t alarmTime = OSD_TIMER_ALARM(timer) * 60000000; // convert from minutes to us
-        if (alarmTime != 0 && time >= alarmTime) {
+        if (osdIsTimerAlarm(i)) {
             SET_BLINK(OSD_ITEM_TIMER_1 + i);
         } else {
             CLR_BLINK(OSD_ITEM_TIMER_1 + i);
