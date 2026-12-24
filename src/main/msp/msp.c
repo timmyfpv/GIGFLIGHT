@@ -2338,7 +2338,7 @@ case MSP_NAME:
 // Reads simplified PID tuning values from MSP buffer
 RAM_CODE static void readSimplifiedPids(pidProfile_t* pidProfile, sbuf_t *src)
 {
-    pidProfile->simplified_pids_mode = sbufReadU8(src);
+    pidProfile->simplified_pids_mode = MIN(sbufReadU8(src), PID_SIMPLIFIED_TUNING_RPY);
     pidProfile->simplified_master_multiplier = sbufReadU8(src);
     pidProfile->simplified_roll_pitch_ratio = sbufReadU8(src);
     pidProfile->simplified_i_gain = sbufReadU8(src);
@@ -3012,9 +3012,10 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
             modeActivationCondition_t *mac = modeActivationConditionsMutable(i);
             i = sbufReadU8(src);
             const box_t *box = findBoxByPermanentId(i);
-            if (box) {
+            const uint8_t auxChannelIndex = sbufReadU8(src);
+            if (box && auxChannelIndex < MAX_AUX_CHANNEL_COUNT) {
                 mac->modeId = box->boxId;
-                mac->auxChannelIndex = sbufReadU8(src);
+                mac->auxChannelIndex = auxChannelIndex;
                 mac->range.startStep = sbufReadU8(src);
                 mac->range.endStep = sbufReadU8(src);
                 if (sbufBytesRemaining(src) != 0) {
@@ -3039,13 +3040,20 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
     case MSP_SET_ADJUSTMENT_RANGE:
         i = sbufReadU8(src);
         if (i < MAX_ADJUSTMENT_RANGE_COUNT) {
-            adjustmentRange_t *adjRange = adjustmentRangesMutable(i);
+            adjustmentRange_t newRange = *adjustmentRanges(i);
             sbufReadU8(src); // was adjRange->adjustmentIndex
-            adjRange->auxChannelIndex = sbufReadU8(src);
-            adjRange->range.startStep = sbufReadU8(src);
-            adjRange->range.endStep = sbufReadU8(src);
-            adjRange->adjustmentConfig = sbufReadU8(src);
-            adjRange->auxSwitchChannelIndex = sbufReadU8(src);
+            newRange.auxChannelIndex = sbufReadU8(src);
+            newRange.range.startStep = sbufReadU8(src);
+            newRange.range.endStep = sbufReadU8(src);
+            newRange.adjustmentConfig = sbufReadU8(src);
+            newRange.auxSwitchChannelIndex = sbufReadU8(src);
+            if (newRange.adjustmentConfig >= ADJUSTMENT_FUNCTION_COUNT
+                || newRange.auxChannelIndex >= MAX_AUX_CHANNEL_COUNT
+                || newRange.auxSwitchChannelIndex >= MAX_AUX_CHANNEL_COUNT) {
+                return MSP_RESULT_ERROR;
+            }
+            adjustmentRange_t *adjRange = adjustmentRangesMutable(i);
+            *adjRange = newRange;
             if (sbufBytesRemaining(src) >= 4) {
                 adjRange->adjustmentCenter = sbufReadU16(src);
                 adjRange->adjustmentScale = sbufReadU16(src);
@@ -3098,7 +3106,8 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
 
             // version 1.41
             if (sbufBytesRemaining(src) >= 2) {
-                currentControlRateProfile->throttle_limit_type = sbufReadU8(src);
+                const uint8_t limitType = sbufReadU8(src);
+                currentControlRateProfile->throttle_limit_type = limitType < THROTTLE_LIMIT_TYPE_COUNT ? limitType : THROTTLE_LIMIT_TYPE_OFF;
                 currentControlRateProfile->throttle_limit_percent = sbufReadU8(src);
             }
 
@@ -3111,7 +3120,10 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
 
             // version 1.43
             if (sbufBytesRemaining(src) >= 1) {
-                currentControlRateProfile->rates_type = sbufReadU8(src);
+                const uint8_t ratesType = sbufReadU8(src);
+                if (ratesType < RATES_TYPE_COUNT) {
+                    currentControlRateProfile->rates_type = ratesType;
+                }
             }
 
             // version 1.47
@@ -3132,7 +3144,7 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
 
         // version 1.42
         if (sbufBytesRemaining(src) >= 2) {
-            motorConfigMutable()->motorPoleCount = sbufReadU8(src);
+            motorConfigMutable()->motorPoleCount = MAX(sbufReadU8(src), 4);   // is divided by, limit as in the CLI
 #if defined(USE_DSHOT_TELEMETRY)
             motorConfigMutable()->dev.useDshotTelemetry = sbufReadU8(src);
 #else
@@ -3306,9 +3318,12 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
 
     case MSP_SET_ADVANCED_CONFIG:
         sbufReadU8(src); // was gyroConfigMutable()->gyro_sync_denom - removed in API 1.43
-        pidConfigMutable()->pid_process_denom = sbufReadU8(src);
+        pidConfigMutable()->pid_process_denom = constrain(sbufReadU8(src), 1, MAX_PID_PROCESS_DENOM);
         motorConfigMutable()->dev.useContinuousUpdate = sbufReadU8(src);
-        motorConfigMutable()->dev.motorProtocol = sbufReadU8(src);
+        value = sbufReadU8(src);
+        if (value < MOTOR_PROTOCOL_MAX) {
+            motorConfigMutable()->dev.motorProtocol = value;
+        }
         motorConfigMutable()->dev.motorPwmRate = sbufReadU16(src);
         if (sbufBytesRemaining(src) >= 2) {
             motorConfigMutable()->motorIdle = sbufReadU16(src);
@@ -3329,7 +3344,8 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
         }
         if (sbufBytesRemaining(src) >= 1) {
             //Added in MSP API 1.42
-            systemConfigMutable()->debug_mode = sbufReadU8(src);
+            value = sbufReadU8(src);
+            systemConfigMutable()->debug_mode = value < DEBUG_COUNT ? value : DEBUG_NONE;
         }
 
         validateAndFixGyroConfig();
@@ -3381,7 +3397,7 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
 #if defined(USE_DYN_NOTCH_FILTER)
             sbufReadU8(src); // DEPRECATED 1.43: dyn_notch_range
             sbufReadU8(src); // DEPRECATED 1.44: dyn_notch_width_percent
-            dynNotchConfigMutable()->dyn_notch_q = sbufReadU16(src);
+            dynNotchConfigMutable()->dyn_notch_q = constrain(sbufReadU16(src), 1, 1000);
             dynNotchConfigMutable()->dyn_notch_min_hz = sbufReadU16(src);
 #else
             sbufReadU8(src);
@@ -3390,7 +3406,7 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
             sbufReadU16(src);
 #endif
 #if defined(USE_RPM_FILTER)
-            rpmFilterConfigMutable()->rpm_filter_harmonics = sbufReadU8(src);
+            rpmFilterConfigMutable()->rpm_filter_harmonics = MIN(sbufReadU8(src), RPM_FILTER_HARMONICS_MAX);
             rpmFilterConfigMutable()->rpm_filter_min_hz = sbufReadU8(src);
 #else
             sbufReadU8(src);
@@ -4039,7 +4055,7 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
         gpsSol.llh.altCm = sbufReadU32(src); // alt
         int32_t ned_vel_north = (int32_t)sbufReadU32(src);  // ned_vel_north
         int32_t ned_vel_east = (int32_t)sbufReadU32(src);   // ned_vel_east
-        gpsSol.groundSpeed = (uint16_t)sqrtf((ned_vel_north * ned_vel_north) + (ned_vel_east * ned_vel_east));
+        gpsSol.groundSpeed = (uint16_t)constrainf(sqrtf(sq((float)ned_vel_north) + sq((float)ned_vel_east)), 0, UINT16_MAX);
         (void)sbufReadU32(src);             // ned_vel_down
         gpsSol.groundCourse = ((uint16_t)sbufReadU16(src) % 36000) / 10; // incoming value expected to be in centidegrees, output value in decidegrees
         (void)sbufReadU16(src);             // true_yaw
@@ -4086,7 +4102,11 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
 
     case MSP_SET_MIXER_CONFIG:
 #ifndef USE_QUAD_MIXER_ONLY
-        mixerConfigMutable()->mixerMode = sbufReadU8(src);
+        value = sbufReadU8(src);
+        if (value == 0 || value > MIXER_OCTOX8P) {
+            return MSP_RESULT_ERROR;
+        }
+        mixerConfigMutable()->mixerMode = value;
 #else
         sbufReadU8(src);
 #endif
@@ -4208,12 +4228,25 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
         break;
 
     case MSP_SET_RSSI_CONFIG:
-        rxConfigMutable()->rssi_channel = sbufReadU8(src);
+        value = sbufReadU8(src);
+        if (value > MAX_SUPPORTED_RC_CHANNEL_COUNT) {
+            return MSP_RESULT_ERROR;
+        }
+        rxConfigMutable()->rssi_channel = value;
         break;
 
     case MSP_SET_RX_MAP:
-        for (int i = 0; i < RX_MAPPABLE_CHANNEL_COUNT; i++) {
-            rxConfigMutable()->rcmap[i] = sbufReadU8(src);
+        {
+            uint8_t rcmap[RX_MAPPABLE_CHANNEL_COUNT];
+            unsigned used = 0;
+            for (int i = 0; i < RX_MAPPABLE_CHANNEL_COUNT; i++) {
+                rcmap[i] = sbufReadU8(src);
+                if (rcmap[i] >= RX_MAPPABLE_CHANNEL_COUNT || (used & (1 << rcmap[i]))) {
+                    return MSP_RESULT_ERROR;
+                }
+                used |= 1 << rcmap[i];
+            }
+            memcpy(rxConfigMutable()->rcmap, rcmap, sizeof(rcmap));
         }
         break;
 
@@ -4769,7 +4802,7 @@ RAM_CODE static mspResult_e mspCommonProcessInCommand(mspDescriptor_t srcDesc, i
             } else if ((int8_t)addr == -2) {
                 // Timers
                 uint8_t index = sbufReadU8(src);
-                if (index > OSD_TIMER_COUNT) {
+                if (index >= OSD_TIMER_COUNT) {
                     return MSP_RESULT_ERROR;
                 }
                 osdConfigMutable()->timers[index] = sbufReadU16(src);
@@ -4835,7 +4868,11 @@ RAM_CODE static mspResult_e mspCommonProcessInCommand(mspDescriptor_t srcDesc, i
 
 #ifdef USE_OSD_HD
     case MSP_SET_OSD_CANVAS:
-        {
+        // The HD video unit sends this when it starts, which can be in flight (a loose cable, a
+        // brown-out). Never save and restart then: it asks again after a restart.
+        if (ARMING_FLAG(ARMED)) {
+            return MSP_RESULT_ERROR;
+        } else {
             osdConfigMutable()->canvas_cols = sbufReadU8(src);
             osdConfigMutable()->canvas_rows = sbufReadU8(src);
 

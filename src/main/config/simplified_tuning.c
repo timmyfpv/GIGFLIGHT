@@ -45,7 +45,7 @@ static void calculateNewPidValues(pidProfile_t *pidProfile)
     const float feedforwardGain = pidProfile->simplified_feedforward_gain / 100.0f;
     const float iGain = pidProfile->simplified_i_gain / 100.0f;
 
-    for (int axis = FD_ROLL; axis <= pidProfile->simplified_pids_mode; ++axis) {
+    for (int axis = FD_ROLL; axis <= MIN(pidProfile->simplified_pids_mode, FD_YAW); ++axis) {
         const float pitchDGain = (axis == FD_PITCH) ? pidProfile->simplified_roll_pitch_ratio / 100.0f : 1.0f;
         const float pitchPiGain = (axis == FD_PITCH) ? pidProfile->simplified_pitch_pi_gain / 100.0f : 1.0f;
         pidProfile->pid[axis].P = constrain(pidDefaults[axis].P * masterMultiplier * piGain * pitchPiGain, 0, PID_GAIN_MAX);

@@ -200,7 +200,10 @@ static void adjustFilterLimit(uint16_t *parm, uint16_t resetValue)
 static void validateAndFixRatesSettings(void)
 {
     for (unsigned profileIndex = 0; profileIndex < CONTROL_RATE_PROFILE_COUNT; profileIndex++) {
-        const ratesType_e ratesType = controlRateProfilesMutable(profileIndex)->rates_type;
+        if (controlRateProfiles(profileIndex)->rates_type >= RATES_TYPE_COUNT) {
+            controlRateProfilesMutable(profileIndex)->rates_type = RATES_TYPE_ACTUAL;
+        }
+        const ratesType_e ratesType = controlRateProfiles(profileIndex)->rates_type;
         for (unsigned axis = FD_ROLL; axis <= FD_YAW; axis++) {
             controlRateProfilesMutable(profileIndex)->rcRates[axis] = constrain(controlRateProfilesMutable(profileIndex)->rcRates[axis], 0, ratesSettingLimits[ratesType].rc_rate_limit);
             controlRateProfilesMutable(profileIndex)->rates[axis] = constrain(controlRateProfilesMutable(profileIndex)->rates[axis], 0, ratesSettingLimits[ratesType].srate_limit);

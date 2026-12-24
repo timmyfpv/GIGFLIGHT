@@ -1272,6 +1272,11 @@ static void gpsConfigureUblox(void)
 
 static void gpsConfigureHardware(void)
 {
+    if (!gpsPort) {
+        // The provider was just changed from one without a serial port; needs a restart
+        return;
+    }
+
     switch (gpsConfig()->provider) {
     case GPS_NMEA:
 #ifdef USE_GPS_NMEA
