@@ -1168,16 +1168,18 @@ bool crsfTelemetryUpdateCheck(timeUs_t currentTimeUs, timeDelta_t currentDeltaTi
 #endif
 
 #if defined(USE_CRSF_CMS_TELEMETRY)
-void crsfHandleDeviceInfoResponse(uint8_t *payload)
+void crsfHandleDeviceInfoResponse(const uint8_t *payload, int payloadLength)
 {
+    const uint8_t *end = payload + payloadLength;
+
     // Skip over dst/src address bytes
     payload += 2;
 
     // Skip over first string which is the rx model/part number
-    while (*payload++ != '\0');
+    while (payload < end && *payload++ != '\0');
 
     // Check the serial number
-    if (memcmp(payload, "ELRS", 4) == 0) {
+    if (end - payload >= 4 && memcmp(payload, "ELRS", 4) == 0) {
         crsfLinkType = CRSF_LINK_ELRS;
         crsfDisplayPortChunkIntervalUs = CRSF_ELRS_DISLAYPORT_CHUNK_INTERVAL_US;
     } else {

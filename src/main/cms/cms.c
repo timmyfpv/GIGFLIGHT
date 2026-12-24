@@ -968,6 +968,9 @@ void cmsMenuOpen(void)
         maxMenuItems      = pCurrentDisplay->rows;
     }
 
+    // The size can come from the other end of a link; pages are counted by dividing by this
+    maxMenuItems = MAX(maxMenuItems, 1);
+
     cmsMenuChange(pCurrentDisplay, startMenu);
 }
 
