@@ -93,8 +93,10 @@ enum {
 #define SA_IS_PORMODE(n) (((n) & SA_MODE_GET_PITMODE) && ((n) & SA_MODE_GET_OUT_RANGE_PITMODE))
 
 // convert between 'saDevice.channel' and band/channel values
-#define SA_DEVICE_CHVAL_TO_BAND(val) ((val) / (uint8_t)vtxTableChannelCount) + 1
-#define SA_DEVICE_CHVAL_TO_CHANNEL(val) ((val) % (uint8_t)vtxTableChannelCount) + 1
+// SmartAudio itself counts 8 channels per band, which also holds while no vtx table is loaded
+#define SA_DEVICE_CHANNEL_COUNT (vtxTableChannelCount > 0 ? (uint8_t)vtxTableChannelCount : 8)
+#define SA_DEVICE_CHVAL_TO_BAND(val) (((val) / SA_DEVICE_CHANNEL_COUNT) + 1)
+#define SA_DEVICE_CHVAL_TO_CHANNEL(val) (((val) % SA_DEVICE_CHANNEL_COUNT) + 1)
 #define SA_BANDCHAN_TO_DEVICE_CHVAL(band, channel) ((band - 1) * (uint8_t)vtxTableChannelCount + (channel - 1))
 
 // Statistical counters, for user side trouble shooting.
