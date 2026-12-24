@@ -311,7 +311,7 @@ static const void *menuTimersOnExit(displayPort_t *pDisp, const OSD_Entry *self)
     return NULL;
 }
 
-static const char * osdTimerPrecisionNames[] = {"SCND", "HDTH"};
+static const char * osdTimerPrecisionNames[] = {"SCND", "HDTH", "TNTH"};
 
 const OSD_Entry menuTimersEntries[] =
 {

@@ -3621,7 +3621,7 @@ RAM_CODE static void cliVtxTable(const char *cmdName, char *cmdline)
 
     if (strcasecmp(tok, "bands") == 0) {
         tok = strtok_r(NULL, " ", &saveptr);
-        int bands = atoi(tok);
+        int bands = tok ? atoi(tok) : -1;
         if (bands < 0 || bands > VTX_TABLE_MAX_BANDS) {
             cliShowArgumentRangeError(cmdName, "BAND COUNT", 0, VTX_TABLE_MAX_BANDS);
             return;
@@ -3636,7 +3636,7 @@ RAM_CODE static void cliVtxTable(const char *cmdName, char *cmdline)
     } else if (strcasecmp(tok, "channels") == 0) {
         tok = strtok_r(NULL, " ", &saveptr);
 
-        int channels = atoi(tok);
+        int channels = tok ? atoi(tok) : -1;
         if (channels < 0 || channels > VTX_TABLE_MAX_CHANNELS) {
             cliShowArgumentRangeError(cmdName, "CHANNEL COUNT", 0, VTX_TABLE_MAX_CHANNELS);
             return;
@@ -3776,6 +3776,8 @@ RAM_CODE static void cliVtxTable(const char *cmdName, char *cmdline)
                     cliPrintErrorLinef(cmdName, "INVALID FACTORY FLAG %s (EXPECTED FACTORY OR CUSTOM)", tok);
                     return;
                 }
+                // this word is no frequency: storing it would write in front of bandfreq
+                continue;
             }
             int freq = atoi(tok);
             if (freq < 0) {

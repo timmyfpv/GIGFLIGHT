@@ -673,7 +673,7 @@ static const OSD_Entry cmsx_menuProfileOtherEntries[] = {
 
 #ifdef USE_FEEDFORWARD
     { "FF TRANSITION", OME_FLOAT,  NULL, &(OSD_FLOAT_t)  { &cmsx_feedforward_transition,        0,    100,   1, 10 } },
-    { "FF AVERAGING",  OME_TAB,    NULL, &(OSD_TAB_t)    { &cmsx_feedforward_averaging,         4, lookupTableFeedforwardAveraging} },
+    { "FF AVERAGING",  OME_TAB,    NULL, &(OSD_TAB_t)    { &cmsx_feedforward_averaging,         FEEDFORWARD_AVERAGING_4_POINT, lookupTableFeedforwardAveraging} },
     { "FF SMOOTHNESS", OME_UINT8,  NULL, &(OSD_UINT8_t)  { &cmsx_feedforward_smooth_factor,     0,     95,   1  }    },
     { "FF JITTER",     OME_UINT8,  NULL, &(OSD_UINT8_t)  { &cmsx_feedforward_jitter_factor,     0,     20,   1  }    },
     { "FF BOOST",      OME_UINT8,  NULL, &(OSD_UINT8_t)  { &cmsx_feedforward_boost,             0,     50,   1  }    },
@@ -976,11 +976,15 @@ static const char * const cmsx_ProfileNames[] = {
     "-",
     "1",
     "2",
-    "3"
+    "3",
+    "4"
 };
 
-static OSD_TAB_t cmsx_PidProfileTable = { &cmsx_dstPidProfile, 3, cmsx_ProfileNames };
-static OSD_TAB_t cmsx_ControlRateProfileTable = { &cmsx_dstControlRateProfile, 3, cmsx_ProfileNames };
+STATIC_ASSERT(ARRAYLEN(cmsx_ProfileNames) == PID_PROFILE_COUNT + 1, cmsx_profile_names_do_not_match_the_pid_profiles);
+STATIC_ASSERT(ARRAYLEN(cmsx_ProfileNames) == CONTROL_RATE_PROFILE_COUNT + 1, cmsx_profile_names_do_not_match_the_rate_profiles);
+
+static OSD_TAB_t cmsx_PidProfileTable = { &cmsx_dstPidProfile, PID_PROFILE_COUNT, cmsx_ProfileNames };
+static OSD_TAB_t cmsx_ControlRateProfileTable = { &cmsx_dstControlRateProfile, CONTROL_RATE_PROFILE_COUNT, cmsx_ProfileNames };
 
 static const void *cmsx_menuCopyProfile_onEnter(displayPort_t *pDisp)
 {
