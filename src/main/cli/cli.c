@@ -5382,6 +5382,13 @@ static bool cliParseArrayValue(const char *valStr, const clivalue_t *val, void *
     return true;
 }
 
+// GIGFLIGHT renamed the BETAFLIGHT rates type. Settings copied from Betaflight still use the old
+// name; refusing it would leave its rate numbers to be read as another type.
+static const char *lookupValueName(int tableIndex, const char *name)
+{
+    return (tableIndex == TABLE_RATES_TYPE && strcasecmp(name, "BETAFLIGHT") == 0) ? lookupTables[TABLE_RATES_TYPE].values[RATES_TYPE_BETAFLIGHT] : name;
+}
+
 RAM_CODE STATIC_UNIT_TESTED void cliSet(const char *cmdName, char *cmdline)
 {
     const uint32_t len = strlen(cmdline);
@@ -5457,7 +5464,7 @@ RAM_CODE STATIC_UNIT_TESTED void cliSet(const char *cmdName, char *cmdline)
                 const lookupTableEntry_t *tableEntry = &lookupTables[tableIndex];
                 bool matched = false;
                 for (uint32_t tableValueIndex = 0; tableValueIndex < tableEntry->valueCount && !matched; tableValueIndex++) {
-                    matched = tableEntry->values[tableValueIndex] && strcasecmp(tableEntry->values[tableValueIndex], eqptr) == 0;
+                    matched = tableEntry->values[tableValueIndex] && strcasecmp(tableEntry->values[tableValueIndex], lookupValueName(tableIndex, eqptr)) == 0;
 
                     if (matched) {
                         value = tableValueIndex;
@@ -5921,7 +5928,7 @@ bool cliSetSettingByName(const char *cmdline)
             const lookupTableEntry_t *tableEntry = &lookupTables[tableIndex];
             bool matched = false;
             for (uint32_t i = 0; i < tableEntry->valueCount && !matched; i++) {
-                if (tableEntry->values[i] && strcasecmp(tableEntry->values[i], valStr) == 0) {
+                if (tableEntry->values[i] && strcasecmp(tableEntry->values[i], lookupValueName(tableIndex, valStr)) == 0) {
                     matched = true;
                     if ((val->type & VALUE_MODE_MASK) == MODE_BITSET) {
                         uint32_t mask;
