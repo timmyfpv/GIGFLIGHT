@@ -538,7 +538,7 @@ bool osdFormatRtcDateTime(char *buffer)
 }
 #endif
 
-void osdFormatTime(char * buff, osd_timer_precision_e precision, timeUs_t time)
+void osdFormatTime(char * buff, osd_timer_precision_e precision, uint64_t time)
 {
     int seconds = time / 1000000;
     const int minutes = seconds / 60;
@@ -581,11 +581,17 @@ static char osdGetTimerSymbol(osd_timer_source_e src)
     }
 }
 
-static timeUs_t osdGetTimerValue(osd_timer_source_e src)
+// The time since power on, for longer than the microseconds of a 32 bit clock last
+static uint64_t osdUptimeUs(void)
+{
+    return (uint64_t)millis() * 1000;
+}
+
+static uint64_t osdGetTimerValue(osd_timer_source_e src)
 {
     switch (src) {
     case OSD_TIMER_SRC_ON:
-        return micros();
+        return osdUptimeUs();
     case OSD_TIMER_SRC_TOTAL_ARMED:
         return osdFlyTime;
     case OSD_TIMER_SRC_LAST_ARMED: {
@@ -593,7 +599,7 @@ static timeUs_t osdGetTimerValue(osd_timer_source_e src)
         return stats->armed_time;
     }
     case OSD_TIMER_SRC_ON_OR_ARMED:
-        return ARMING_FLAG(ARMED) ? osdFlyTime : micros();
+        return ARMING_FLAG(ARMED) ? osdFlyTime : osdUptimeUs();
     case OSD_TIMER_SRC_LAUNCH_TIME:
         return osdLaunchTime;
     default:
@@ -601,7 +607,7 @@ static timeUs_t osdGetTimerValue(osd_timer_source_e src)
     }
 }
 
-// In seconds: an alarm can be up to 255 minutes, which is more microseconds than fit in 32 bits
+// An alarm can be up to 255 minutes, which is more microseconds than fit in 32 bits
 static bool osdIsTimerAlarm(int timerIndex)
 {
     const uint16_t timer = osdConfig()->timers[timerIndex];
@@ -1836,7 +1842,7 @@ static void osdElementRemainingTimeEstimate(osdElementParms_t *element)
     } else if (mAhDrawn > osdConfig()->cap_alarm) {
         tfp_sprintf(element->buff, "00:00");
     } else {
-        const int remaining_time = (int)((osdConfig()->cap_alarm - mAhDrawn) * ((float)osdFlyTime) / mAhDrawn);
+        const uint64_t remaining_time = (osdConfig()->cap_alarm - mAhDrawn) * osdFlyTime / mAhDrawn;
         osdFormatTime(element->buff, OSD_TIMER_PREC_SECOND, remaining_time);
     }
 }

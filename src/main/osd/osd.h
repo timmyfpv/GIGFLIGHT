@@ -416,7 +416,7 @@ typedef struct osdElementConfig_s {
 PG_DECLARE(osdElementConfig_t, osdElementConfig);
 
 typedef struct statistic_s {
-    timeUs_t armed_time;
+    uint64_t armed_time; // us
     int16_t max_speed;
     int16_t min_voltage; // /100
     uint16_t end_voltage;
@@ -434,8 +434,9 @@ typedef struct statistic_s {
 } statistic_t;
 
 extern timeUs_t resumeRefreshAt;
-extern timeUs_t osdFlyTime;
-extern timeUs_t osdLaunchTime;
+// us; 32 bits would start over after 71 minutes
+extern uint64_t osdFlyTime;
+extern uint64_t osdLaunchTime;
 
 #if defined(USE_ACC)
 extern float osdGForce;

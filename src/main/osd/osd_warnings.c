@@ -365,7 +365,7 @@ void renderOsdWarning(char *warningText, bool *blinking, uint8_t *displayAttr)
         && !gpsRescueIsAvailable()) {
 
         statistic_t *stats = osdGetStats();
-        if (cmpTimeUs(stats->armed_time, OSD_GPS_RESCUE_DISABLED_WARNING_DURATION_US) < 0) {
+        if (stats->armed_time < OSD_GPS_RESCUE_DISABLED_WARNING_DURATION_US) {
             tfp_sprintf(warningText, "RESCUE N/A");
             // tell the user that GPS Rescue won't be available if requested later in the flight
             // auto-remove the message after the warning duration timeout (5s)

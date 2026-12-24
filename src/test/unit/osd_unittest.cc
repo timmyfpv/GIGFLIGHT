@@ -67,7 +67,7 @@ extern "C" {
     #include "rx/rx.h"
 
     void osdUpdate(timeUs_t currentTimeUs);
-    void osdFormatTime(char * buff, osd_timer_precision_e precision, timeUs_t time);
+    void osdFormatTime(char * buff, osd_timer_precision_e precision, uint64_t time);
     int osdConvertTemperatureToSelectedUnit(int tempInDegreesCelcius);
 
     uint16_t rssi;
@@ -100,6 +100,7 @@ extern "C" {
     PG_REGISTER(gpsConfig_t, gpsConfig, PG_GPS_CONFIG, 0);
 
     timeUs_t simulationTime = 0;
+    uint32_t simulationExtraMs = 0;
     batteryState_e simulationBatteryState;
     uint8_t simulationBatteryCellCount;
     uint16_t simulationBatteryVoltage;
@@ -814,6 +815,51 @@ TEST_F(OsdTest, TestTimerAlarmSeverity)
     displayPortTestBufferAttrBits(20, 1, DISPLAYPORT_SEVERITY_CRITICAL);
 
     // cleanup
+    osdConfigMutable()->timers[OSD_TIMER_1] = previousTimers[0];
+    osdConfigMutable()->timers[OSD_TIMER_2] = previousTimers[1];
+}
+
+/*
+ * The microseconds of a 32 bit clock start over after 71 minutes. The timers do not.
+ */
+TEST_F(OsdTest, TestTimerBeyondMicros)
+{
+    // given
+    const uint16_t previousTimers[] = { osdConfig()->timers[OSD_TIMER_1], osdConfig()->timers[OSD_TIMER_2] };
+    const uint64_t previousFlyTime = osdFlyTime;
+    osdElementConfigMutable()->item_pos[OSD_ITEM_TIMER_1] = OSD_POS(20, 1) | OSD_PROFILE_1_FLAG;
+    osdElementConfigMutable()->item_pos[OSD_ITEM_TIMER_2] = OSD_POS(20, 2) | OSD_PROFILE_1_FLAG;
+    osdConfigMutable()->timers[OSD_TIMER_1] = OSD_TIMER(OSD_TIMER_SRC_ON, OSD_TIMER_PREC_SECOND, 75);
+    osdConfigMutable()->timers[OSD_TIMER_2] = OSD_TIMER(OSD_TIMER_SRC_TOTAL_ARMED, OSD_TIMER_PREC_SECOND, 75);
+    osdAnalyzeActiveElements();
+
+    // when: 74 minutes
+    simulationTime = 11 * 60e6 + 0.25e6; // in the visible half of the blinking
+    simulationExtraMs = (74 - 11) * 60000;
+    osdFlyTime = 74 * 60000000ULL;
+    osdRefresh();
+
+    // then
+    displayPortTestBufferSubstring(20, 1, "%c74:00", SYM_ON_M);
+    displayPortTestBufferAttrNoBits(20, 1, DISPLAYPORT_SEVERITY_CRITICAL);
+    displayPortTestBufferSubstring(20, 2, "%c74:00", SYM_FLY_M);
+    displayPortTestBufferAttrNoBits(20, 2, DISPLAYPORT_SEVERITY_CRITICAL);
+
+    // when: 75 minutes
+    simulationTime = 12 * 60e6 + 0.25e6;
+    simulationExtraMs = (75 - 12) * 60000;
+    osdFlyTime = 75 * 60000000ULL;
+    osdRefresh();
+
+    // then
+    displayPortTestBufferSubstring(20, 1, "%c75:00", SYM_ON_M);
+    displayPortTestBufferAttrBits(20, 1, DISPLAYPORT_SEVERITY_CRITICAL);
+    displayPortTestBufferSubstring(20, 2, "%c75:00", SYM_FLY_M);
+    displayPortTestBufferAttrBits(20, 2, DISPLAYPORT_SEVERITY_CRITICAL);
+
+    // cleanup
+    simulationExtraMs = 0;
+    osdFlyTime = previousFlyTime;
     osdConfigMutable()->timers[OSD_TIMER_1] = previousTimers[0];
     osdConfigMutable()->timers[OSD_TIMER_2] = previousTimers[1];
 }
@@ -1586,7 +1632,7 @@ extern "C" {
     }
 
     uint32_t millis() {
-        return micros() / 1000;
+        return micros() / 1000 + simulationExtraMs;
     }
 
     bool isBeeperOn() {

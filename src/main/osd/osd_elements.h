@@ -53,7 +53,7 @@ bool osdFormatRtcDateTime(char *buffer);
 #ifdef UNIT_TEST
 void osdSetActiveElementTypeForTest(osdElementType_e type);
 #endif
-void osdFormatTime(char * buff, osd_timer_precision_e precision, timeUs_t time);
+void osdFormatTime(char * buff, osd_timer_precision_e precision, uint64_t timeUs);
 void osdFormatTimer(char *buff, bool showSymbol, bool usePrecision, int timerIndex);
 uint8_t osdGetDirectionSymbolFromHeading(int heading); // heading in degrees, 0 = up, clockwise
 float osdGetMetersToSelectedUnit(int32_t meters);
