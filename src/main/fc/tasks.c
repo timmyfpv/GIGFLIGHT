@@ -146,7 +146,8 @@ static bool checkUsbLinkLost(void)
     if (!usbActive) {
         // Drop input left over for the dead link so a queued MSP_SET_MOTOR cannot restart the motors.
         serialPortUsage_t *vcp = findSerialPortUsageByIdentifier(SERIAL_PORT_USB_VCP);
-        while (vcp && vcp->serialPort && serialRxBytesWaiting(vcp->serialPort)) {
+        // Never wait here for a driver that does not give them: this task runs in flight.
+        for (int i = 0; i < 1024 && vcp && vcp->serialPort && serialRxBytesWaiting(vcp->serialPort); i++) {
             serialRead(vcp->serialPort);
         }
     }

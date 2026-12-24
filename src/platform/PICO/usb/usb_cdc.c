@@ -180,12 +180,14 @@ int cdc_usb_read(uint8_t *buf, unsigned length)
     // we will mistakenly think we have data available when we do not (we will check again), or
     // tud_task will complete running and we will check the right values the next time.
     //
+    // What came in before the link was lost can still be read. cdc_usb_bytes_available() counts it, so a caller
+    // that reads until nothing is left would otherwise never come to an end.
     int rc = PICO_ERROR_NO_DATA;
-    if (cdc_usb_connected() && tud_cdc_available()) {
+    if (tud_cdc_available()) {
         if (!mutex_try_enter_block_until(&cdc_usb_mutex, make_timeout_time_ms(CDC_DEADLOCK_TIMEOUT_MS))) {
             return PICO_ERROR_NO_DATA; // would deadlock otherwise
         }
-        if (cdc_usb_connected() && tud_cdc_available()) {
+        if (tud_cdc_available()) {
             uint32_t count = tud_cdc_read(buf, length);
             rc = count ? (int)count : PICO_ERROR_NO_DATA;
         } else {

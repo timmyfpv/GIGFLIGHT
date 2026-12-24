@@ -83,13 +83,10 @@ static uint8_t usbVcpRead(serialPort_t *instance)
 {
     UNUSED(instance);
 
-    uint8_t buf[1];
+    uint8_t c = 0;
 
-    while (true) {
-        if (cdc_usb_read(buf, 1)) {
-            return buf[0];
-        }
-    }
+    // errors are negative, they are no received byte
+    return cdc_usb_read(&c, 1) == 1 ? c : 0;
 }
 
 static void usbVcpWriteBuf(serialPort_t *instance, const void *data, int count)
