@@ -1294,7 +1294,8 @@ STATIC_UNIT_TESTED bool osdProcessStats1(timeUs_t currentTimeUs)
     }
 
     if (VISIBLE(osdElementConfig()->item_pos[OSD_AUX_VALUE])) {
-        const uint8_t auxChannel = osdConfig()->aux_channel + NON_AUX_CHANNEL_COUNT - 1;
+        // the setting allows up to 18, but there are only that many channels altogether
+        const uint8_t auxChannel = MIN(osdConfig()->aux_channel + NON_AUX_CHANNEL_COUNT - 1, MAX_SUPPORTED_RC_CHANNEL_COUNT - 1);
         if (currentTimeUs > osdAuxRefreshTimeUs) {
             // aux channel start after main channels
             osdAuxValue = (constrain(rcData[auxChannel], PWM_RANGE_MIN, PWM_RANGE_MAX) - PWM_RANGE_MIN) * osdConfig()->aux_scale / PWM_RANGE;
