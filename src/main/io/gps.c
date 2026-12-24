@@ -2367,7 +2367,8 @@ static uint8_t gpsDateTimeDaysInMonth(uint16_t year, uint8_t month)
         return 29;
     }
 
-    return daysInMonth[month - 1];
+    // The month comes from the receiver as it is
+    return month >= 1 && month <= ARRAYLEN(daysInMonth) ? daysInMonth[month - 1] : 31;
 }
 
 static void gpsDateTimeAddOneSecond(gpsDateTime_t *dt)

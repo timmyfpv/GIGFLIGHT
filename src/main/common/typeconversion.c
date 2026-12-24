@@ -52,11 +52,12 @@ void uli2a(unsigned long int num, unsigned int base, int uc, char *bf)
 
 void li2a(long num, char *bf)
 {
+    unsigned long size = num;
     if (num < 0) {
-        num = -num;
+        size = 0ul - size;
         *bf++ = '-';
     }
-    uli2a(num, 10, 0, bf);
+    uli2a(size, 10, 0, bf);
 }
 
 #endif
@@ -81,11 +82,12 @@ void ui2a(unsigned int num, unsigned int base, int uc, char *bf)
 
 void i2a(int num, char *bf)
 {
+    unsigned int size = num;
     if (num < 0) {
-        num = -num;
+        size = 0u - size; // also right for INT_MIN, which has no positive counterpart
         *bf++ = '-';
     }
-    ui2a(num, 10, 0, bf);
+    ui2a(size, 10, 0, bf);
 }
 
 static int a2d(char ch)
