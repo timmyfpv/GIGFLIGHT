@@ -291,10 +291,13 @@ void mspReceiverUnlock(void)
 }
 
 static uint8_t mspFrameSize = 0;
+// Apart from tlmBuffer, where a sensor frame may be on its way out (or, with the receiver on
+// another core, be written at the same moment)
+static uint8_t mspReplyBuffer[CRSF_FRAME_SIZE_MAX];
 
 static void bufferMspResponse(uint8_t *payload, const uint8_t payloadSize)
 {
-    mspFrameSize = getCrsfMspFrame(tlmBuffer, payload, payloadSize);
+    mspFrameSize = getCrsfMspFrame(mspReplyBuffer, payload, payloadSize);
 }
 
 void processMspPacket(uint8_t *packet)
@@ -374,7 +377,7 @@ bool getNextTelemetryPayload(uint8_t *nextPayloadSize, uint8_t **payloadData)
         return true;
     } else if (mspReplyPending) {
         *nextPayloadSize = mspFrameSize;
-        *payloadData = tlmBuffer;
+        *payloadData = mspReplyBuffer;
         mspReplyPending = false;
         return true;
     } else

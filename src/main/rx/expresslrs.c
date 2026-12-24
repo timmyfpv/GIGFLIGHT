@@ -719,6 +719,14 @@ static void processRFMspPacket(volatile elrsOtaPacket_t const * const otaPktPtr)
         return;
     }
 
+#ifdef USE_RX_SPI_MULTICORE
+    // Core 0 still has the previous packet. Leave the buffer and its state alone (even a resync
+    // would unlock them); the transmitter repeats what we do not confirm.
+    if (deferredMspPacket) {
+        return;
+    }
+#endif
+
 #ifndef USE_ELRSV4
     bool currentMspConfirmValue = getCurrentMspConfirm();
 #endif
@@ -1263,9 +1271,10 @@ void expressLrsProcessDeferred(void)
 #ifdef USE_MSP_OVER_TELEMETRY
     if (deferredMspPacket) {
         processMspPacket(mspBuffer);
+        mspReceiverUnlock();
+        // Last, as this hands the buffer and the receiver state back to core 1
         __DMB();
         deferredMspPacket = false;
-        mspReceiverUnlock();
     }
 #endif
 }
