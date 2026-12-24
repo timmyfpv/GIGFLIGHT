@@ -294,10 +294,47 @@ static uint8_t mspFrameSize = 0;
 // Apart from tlmBuffer, where a sensor frame may be on its way out (or, with the receiver on
 // another core, be written at the same moment)
 static uint8_t mspReplyBuffer[CRSF_FRAME_SIZE_MAX];
+static bool mspReplyUnfinished;
 
 static void bufferMspResponse(uint8_t *payload, const uint8_t payloadSize)
 {
     mspFrameSize = getCrsfMspFrame(mspReplyBuffer, payload, payloadSize);
+#ifdef USE_RX_SPI_MULTICORE
+    // Built on core 0, sent by core 1: publish the reply before the flag
+    __DMB();
+#endif
+    mspReplyPending = true;
+}
+
+static void discardMspResponse(uint8_t *payload, const uint8_t payloadSize)
+{
+    UNUSED(payload);
+    UNUSED(payloadSize);
+}
+
+/*
+ * Hands the next part of a reply that is longer than one frame to the sender, once it has taken the
+ * previous one. Returns true when nothing is left, so that a new request can be processed.
+ */
+bool continueMspReply(void)
+{
+    if (mspReplyPending) {
+        return false;
+    }
+    if (mspReplyUnfinished) {
+        mspReplyUnfinished = handleCrsfMspFrameBuffer(&bufferMspResponse);
+        return false;
+    }
+    return true;
+}
+
+// Without telemetry a reply never leaves, and must not hold up the requests that follow
+void dropMspReply(void)
+{
+    while (mspReplyUnfinished) {
+        mspReplyUnfinished = handleCrsfMspFrameBuffer(&discardMspResponse);
+    }
+    mspReplyPending = false;
 }
 
 void processMspPacket(uint8_t *packet)
@@ -309,12 +346,7 @@ void processMspPacket(uint8_t *packet)
     case CRSF_FRAMETYPE_MSP_REQ:
     case CRSF_FRAMETYPE_MSP_WRITE:
         if (bufferCrsfMspFrame(&packet[ELRS_MSP_PACKET_OFFSET], CRSF_FRAME_RX_MSP_FRAME_SIZE)) {
-            handleCrsfMspFrameBuffer(&bufferMspResponse);
-#ifdef USE_RX_SPI_MULTICORE
-            // Built on core 0, sent by core 1: publish the reply before the flag
-            __DMB();
-#endif
-            mspReplyPending = true;
+            mspReplyUnfinished = handleCrsfMspFrameBuffer(&bufferMspResponse);
         }
         break;
     default:
@@ -376,8 +408,16 @@ bool getNextTelemetryPayload(uint8_t *nextPayloadSize, uint8_t **payloadData)
         deviceInfoReplyPending = false;
         return true;
     } else if (mspReplyPending) {
+#ifdef USE_RX_SPI_MULTICORE
+        __DMB();
+#endif
+        // It goes out a few bytes per packet, long after the next reply may have been built
         *nextPayloadSize = mspFrameSize;
-        *payloadData = mspReplyBuffer;
+        memcpy(tlmBuffer, mspReplyBuffer, mspFrameSize);
+        *payloadData = tlmBuffer;
+#ifdef USE_RX_SPI_MULTICORE
+        __DMB();
+#endif
         mspReplyPending = false;
         return true;
     } else

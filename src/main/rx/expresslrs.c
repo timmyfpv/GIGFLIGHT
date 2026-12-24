@@ -83,7 +83,7 @@ static uint8_t bindingRateIndex = 0;
 static bool connectionHasModelMatch = false;
 static uint8_t txPower = 0;
 static uint8_t wideSwitchIndex = 0;
-static uint8_t currTlmDenom = 1;
+static volatile uint8_t currTlmDenom = 1;
 static simpleLowpassFilter_t rssiFilter;
 #ifdef USE_RX_RSNR
 static simpleLowpassFilter_t rsnrFilter;
@@ -382,7 +382,10 @@ uint32_t expressLrsGetCurrentFreq(void)
 
 void expressLrsSetRfPacketStatus(rx_spi_received_e status)
 {
-    rfPacketStatus = status;
+    // A packet without stick data must not hide one with it that has not been picked up yet
+    if (status != RX_SPI_RECEIVED_NONE) {
+        rfPacketStatus = status;
+    }
 }
 
 volatile uint8_t *expressLrsGetRxBuffer(void) {
@@ -831,8 +834,11 @@ static bool validatePacketCrcStd(volatile elrsOtaPacket_t * const otaPktPtr)
     return inCRC == calculatedCRC;
 }
 
+// Returns RX_SPI_RECEIVED_DATA only for new stick data. Any other packet keeps the link going, but must
+// not make the last sticks look new: the failsafe goes by the age of the stick data.
 rx_spi_received_e processRFPacket(volatile uint8_t *payload, uint32_t timeStampUs)
 {
+    rx_spi_received_e result = RX_SPI_RECEIVED_NONE;
     volatile elrsOtaPacket_t * const otaPktPtr = (elrsOtaPacket_t * const) dmaBuffer;
 
     if (!validatePacketCrcStd(otaPktPtr)) {
@@ -867,6 +873,7 @@ rx_spi_received_e processRFPacket(volatile uint8_t *payload, uint32_t timeStampU
                 confirmCurrentTelemetryPayload(otaPktPtr->rc.switches & (1 << 6));
             }
             memcpy((uint8_t *) payload, (uint8_t *) dmaBuffer, ELRS_RX_TX_BUFF_SIZE); // stick data handling is done in expressLrsSetRcDataFromPayload
+            result = RX_SPI_RECEIVED_DATA;
         }
         break;
     case ELRS_MSP_DATA_PACKET:
@@ -895,7 +902,7 @@ rx_spi_received_e processRFPacket(volatile uint8_t *payload, uint32_t timeStampU
         expressLrsTimerResume();
     }
 
-    return RX_SPI_RECEIVED_DATA;
+    return result;
 }
 
 static void updateTelemetryBurst(void)
@@ -1269,7 +1276,11 @@ void expressLrsProcessDeferred(void)
     }
 
 #ifdef USE_MSP_OVER_TELEMETRY
-    if (deferredMspPacket) {
+    if (currTlmDenom == 1) {
+        dropMspReply();
+    }
+    // The packet waits, and the transmitter with it, until the previous reply is on its way
+    if (continueMspReply() && deferredMspPacket) {
         processMspPacket(mspBuffer);
         mspReceiverUnlock();
         // Last, as this hands the buffer and the receiver state back to core 1

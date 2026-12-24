@@ -396,6 +396,66 @@ TEST(RxSpiExpressLrsTelemetryUnitTest, TestDeviceInfoResp)
     testSetDataToTransmit(payloadSize, payload);
 }
 
+// A reply longer than one frame arrives whole, and the request that follows waits for it
+TEST(RxSpiExpressLrsTelemetryUnitTest, TestMspLongReply)
+{
+    uint8_t longRequest[15] = {0x00,0x0D,0x7A,0xC8,0xEA,0x30,0x00,0x71,0x71,0x00,0x00,0x00,0x00,0x00, 0x00};
+    uint8_t pidRequest[15] = {0x00,0x0D,0x7A,0xC8,0xEA,0x30,0x00,0x70,0x70,0x00,0x00,0x00,0x00,0x69, 0x00};
+    uint8_t *payload = 0;
+    uint8_t payloadSize = 0;
+
+    initTelemetry();
+    initSharedMsp();
+    EXPECT_TRUE(continueMspReply());
+
+    processMspPacket(longRequest);
+    EXPECT_FALSE(continueMspReply());
+
+    int received = 0;
+    for (int frame = 0; frame < 3; frame++) {
+        ASSERT_TRUE(mspReplyPending);
+        getNextTelemetryPayload(&payloadSize, &payload);
+        EXPECT_EQ(CRSF_FRAMETYPE_MSP_RESP, payload[2]);
+
+        // The next part is built while this one is on its way
+        EXPECT_EQ(frame == 2, continueMspReply());
+
+        const int start = frame ? 6 : 8;
+        for (int i = start; i < payloadSize - 1 && received < 150; i++) {
+            EXPECT_EQ(received, payload[i]);
+            received++;
+        }
+    }
+    EXPECT_EQ(150, received);
+    EXPECT_FALSE(mspReplyPending);
+    EXPECT_TRUE(continueMspReply());
+
+    processMspPacket(pidRequest);
+    getNextTelemetryPayload(&payloadSize, &payload);
+    EXPECT_EQ(0x70, payload[7]);
+    EXPECT_EQ(1, payload[8]);
+    EXPECT_TRUE(continueMspReply());
+
+    // Without telemetry nothing leaves: the rest is dropped
+    processMspPacket(longRequest);
+    dropMspReply();
+    EXPECT_FALSE(mspReplyPending);
+    EXPECT_TRUE(continueMspReply());
+}
+
+// The first part of a longer request has no reply
+TEST(RxSpiExpressLrsTelemetryUnitTest, TestMspNoReplyYet)
+{
+    uint8_t firstPart[15] = {0x00,0x0D,0x7C,0xC8,0xEA,0x30,0x20,0x70,0x01,0x02,0x03,0x04,0x05,0x00, 0x00};
+
+    initTelemetry();
+    initSharedMsp();
+
+    processMspPacket(firstPart);
+    EXPECT_FALSE(mspReplyPending);
+    EXPECT_TRUE(continueMspReply());
+}
+
 // STUBS
 
 extern "C" {
@@ -461,6 +521,10 @@ extern "C" {
 
         if (cmdMSP == 0x70) {
             for (unsigned int ii=1; ii<=30; ii++) {
+                sbufWriteU8(dst, ii);
+            }
+        } else if (cmdMSP == 0x71) {
+            for (unsigned int ii=0; ii<150; ii++) {
                 sbufWriteU8(dst, ii);
             }
         } else if (cmdMSP == 0xCA) {

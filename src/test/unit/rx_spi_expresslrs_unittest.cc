@@ -493,6 +493,79 @@ TEST(RxSpiExpressLrsUnitTest, TestConfigSaveWaitsForDisarm)
     simulatedMillis = 0;
 }
 
+static rx_spi_received_e receivePacket(elrsOtaPacket_t packet)
+{
+    uint16_t crcInitializer = (receiver.UID[4] << 8) | receiver.UID[5];
+#ifdef USE_ELRSV4
+    crcInitializer ^= ELRS_OTA_VERSION_ID << 8;
+#else
+    crcInitializer ^= ELRS_OTA_VERSION_ID;
+#endif
+    // The nonce stays at 0 in this test
+    const uint16_t crc = calcCrc14((uint8_t *)&packet, 7, crcInitializer);
+    packet.crcHigh = crc >> 8;
+    packet.crcLow = crc;
+    memcpy((uint8_t *)expressLrsGetRxBuffer(), &packet, sizeof(packet));
+
+    static uint8_t payload[ELRS_RX_TX_BUFF_SIZE];
+    receiver.lastValidPacketMs = 0;
+    const rx_spi_received_e result = processRFPacket(payload, 0);
+    EXPECT_EQ(simulatedMillis, receiver.lastValidPacketMs); // it did pass the checksum
+    return result;
+}
+
+// The failsafe goes by the age of the stick data, so nothing else may look like it
+TEST(RxSpiExpressLrsUnitTest, TestOnlyStickDataCounts)
+{
+    const uint8_t uid[6] = {0, 0, 1, 2, 3, 4};
+
+    receiver = empty;
+    memcpy(rxExpressLrsSpiConfigMutable()->UID, uid, 6);
+    rxExpressLrsSpiConfigMutable()->domain = ISM2400;
+    rxExpressLrsSpiConfigMutable()->modelId = 0xff;
+    expressLrsSpiInit(&injectedConfig, &config, &extiConfig);
+    receiver.switchMode = SM_HYBRID; // the checksum of a wide packet includes its slot
+    simulatedMillis = 1000;
+
+    elrsOtaPacket_t sticks = {};
+    sticks.type = ELRS_RC_DATA_PACKET;
+    elrsOtaPacket_t msp = {};
+    msp.type = ELRS_MSP_DATA_PACKET;
+    elrsOtaPacket_t sync = {};
+    sync.type = ELRS_SYNC_PACKET;
+    sync.sync.switchEncMode = SM_HYBRID;
+#ifndef USE_ELRSV4
+    sync.sync.UID3 = uid[3];
+#endif
+    sync.sync.UID4 = uid[4];
+    sync.sync.UID5 = uid[5];
+
+    // Not connected yet
+    EXPECT_EQ(RX_SPI_RECEIVED_NONE, receivePacket(sticks));
+    EXPECT_EQ(RX_SPI_RECEIVED_NONE, receivePacket(sync));
+    EXPECT_EQ(RX_SPI_RECEIVED_NONE, receivePacket(sticks));
+
+    receiver.connectionState = ELRS_CONNECTED;
+    EXPECT_EQ(RX_SPI_RECEIVED_DATA, receivePacket(sticks));
+    EXPECT_EQ(RX_SPI_RECEIVED_NONE, receivePacket(msp));
+    EXPECT_EQ(RX_SPI_RECEIVED_NONE, receivePacket(sync));
+
+    // The transmitter is set to another model
+    sync.sync.UID5 = uid[5] ^ 1;
+    EXPECT_EQ(RX_SPI_RECEIVED_NONE, receivePacket(sync));
+    receiver.connectionState = ELRS_CONNECTED;
+    EXPECT_EQ(RX_SPI_RECEIVED_NONE, receivePacket(sticks));
+
+    // A packet without stick data does not hide one with it
+    uint8_t payload[ELRS_RX_TX_BUFF_SIZE];
+    expressLrsSetRfPacketStatus(RX_SPI_RECEIVED_DATA);
+    expressLrsSetRfPacketStatus(RX_SPI_RECEIVED_NONE);
+    EXPECT_EQ(RX_SPI_RECEIVED_DATA, expressLrsDataReceived(payload));
+    EXPECT_EQ(RX_SPI_RECEIVED_NONE, expressLrsDataReceived(payload));
+
+    simulatedMillis = 0;
+}
+
 // STUBS
 
 extern "C" {

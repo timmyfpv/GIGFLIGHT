@@ -63,3 +63,5 @@ void receiveMspData(const uint8_t packageIndex, const volatile uint8_t* const re
 bool hasFinishedMspData(void);
 void mspReceiverUnlock(void);
 void processMspPacket(uint8_t *packet);
+bool continueMspReply(void);
+void dropMspReply(void);
