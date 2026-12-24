@@ -194,6 +194,7 @@ typedef void serialConsumer(uint8_t);
 void serialInit(bool softserialEnabled);
 void serialRemovePort(serialPortIdentifier_e identifier);
 bool serialIsPortAvailable(serialPortIdentifier_e identifier);
+void serialPortFixBaudrates(serialPortConfig_t *portConfig);
 bool isSerialConfigValid(serialConfig_t *serialConfig);
 const serialPortConfig_t *serialFindPortConfiguration(serialPortIdentifier_e identifier);
 serialPortConfig_t *serialFindPortConfigurationMutable(serialPortIdentifier_e identifier);

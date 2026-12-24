@@ -498,6 +498,23 @@ serialPort_t *findSharedSerialPort(uint16_t functionMask, serialPortFunction_e s
 #define ALL_FUNCTIONS_SHARABLE_WITH_MSP (FUNCTION_BLACKBOX | FUNCTION_VTX_MSP)
 #endif
 
+// The rates are used as an index later on. One that does not exist becomes the default.
+void serialPortFixBaudrates(serialPortConfig_t *portConfig)
+{
+    if (portConfig->msp_baudrateIndex >= BAUD_COUNT) {
+        portConfig->msp_baudrateIndex = BAUD_115200;
+    }
+    if (portConfig->gps_baudrateIndex >= BAUD_COUNT) {
+        portConfig->gps_baudrateIndex = BAUD_AUTO;
+    }
+    if (portConfig->telemetry_baudrateIndex >= BAUD_COUNT) {
+        portConfig->telemetry_baudrateIndex = BAUD_AUTO;
+    }
+    if (portConfig->blackbox_baudrateIndex >= BAUD_COUNT) {
+        portConfig->blackbox_baudrateIndex = BAUD_115200;
+    }
+}
+
 bool isSerialConfigValid(serialConfig_t *serialConfigToCheck)
 {
     /*
@@ -513,6 +530,8 @@ bool isSerialConfigValid(serialConfig_t *serialConfigToCheck)
 
     for (unsigned index = 0; index < ARRAYLEN(serialConfigToCheck->portConfigs); index++) {
         const serialPortConfig_t *portConfig = &serialConfigToCheck->portConfigs[index];
+
+        serialPortFixBaudrates(&serialConfigToCheck->portConfigs[index]);
 
 #ifdef USE_SOFTSERIAL
         if (serialType(portConfig->identifier) == SERIALTYPE_SOFTSERIAL) {

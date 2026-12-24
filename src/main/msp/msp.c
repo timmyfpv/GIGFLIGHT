@@ -4274,6 +4274,7 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
                 portConfig->gps_baudrateIndex = sbufReadU8(src);
                 portConfig->telemetry_baudrateIndex = sbufReadU8(src);
                 portConfig->blackbox_baudrateIndex = sbufReadU8(src);
+                serialPortFixBaudrates(portConfig);
             }
         }
         break;
@@ -4304,6 +4305,7 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
             portConfig->gps_baudrateIndex = sbufReadU8(src);
             portConfig->telemetry_baudrateIndex = sbufReadU8(src);
             portConfig->blackbox_baudrateIndex = sbufReadU8(src);
+            serialPortFixBaudrates(portConfig);
             // Skip unknown bytes
             while (start - sbufBytesRemaining(src) < portConfigSize && sbufBytesRemaining(src)) {
                 sbufReadU8(src);

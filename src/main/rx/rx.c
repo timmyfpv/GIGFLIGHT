@@ -915,6 +915,11 @@ DEFINE_SCALE_FN(scaleRangePwmRssi, PWM_RANGE_MIN, PWM_RANGE_MAX, 0, RSSI_MAX_VAL
 
 static void updateRSSIPWM(void)
 {
+    // The channel can be turned off while it is in use
+    if (rxConfig()->rssi_channel < 1 || rxConfig()->rssi_channel > MAX_SUPPORTED_RC_CHANNEL_COUNT) {
+        return;
+    }
+
     // Read value of AUX channel as rssi
     int16_t pwmRssi = rcData[rxConfig()->rssi_channel - 1];
 
