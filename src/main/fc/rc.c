@@ -97,6 +97,7 @@ static feedforwardData_t feedforwardData;
 static float feedforwardSmoothed[3];
 static float feedforwardRaw[3];
 static uint16_t feedforwardAveraging;
+static float feedforwardSmoothFactor;
 typedef struct laggedMovingAverageCombined_s {
     laggedMovingAverage_t filter;
     float buf[4];
@@ -397,6 +398,18 @@ static FAST_CODE_NOINLINE void updateFeedforwardFilters(const pidRuntime_t *pid)
 }
 #endif
 
+#ifdef USE_FEEDFORWARD
+static void initFeedforwardAveraging(void)
+{
+    feedforwardAveraging = pidRuntime.feedforwardAveraging;
+    if (feedforwardAveraging) {
+        for (int i = 0; i < XYZ_AXIS_COUNT; i++) {
+            laggedMovingAverageInit(&feedforwardDeltaAvg[i].filter, feedforwardAveraging + 1, (float *)&feedforwardDeltaAvg[i].buf[0]);
+        }
+    }
+}
+#endif
+
 static FAST_CODE void processRcSmoothingFilter(void)
 {
     static FAST_DATA_ZERO_INIT float rxDataToSmooth[4];
@@ -645,6 +658,17 @@ FAST_CODE void processRcCommand(void)
     if (isRxDataNew) {
         updateSmoothing = shouldUpdateSmoothing() || areSmoothingCutoffsPending;
         areSmoothingCutoffsPending = false;
+
+#ifdef USE_FEEDFORWARD
+        // The PID profile can change at any time, e.g. when the battery is recognised
+        if (feedforwardAveraging != pidRuntime.feedforwardAveraging) {
+            initFeedforwardAveraging();
+        }
+        if (feedforwardSmoothFactor != pidRuntime.feedforwardSmoothFactor) {
+            feedforwardSmoothFactor = pidRuntime.feedforwardSmoothFactor;
+            updateSmoothing = true;
+        }
+#endif
 
         if (updateSmoothing) {
 #ifdef USE_FEEDFORWARD
@@ -930,7 +954,8 @@ void initRcProcessing(void)
 
 #ifdef USE_FEEDFORWARD
     updateFeedforwardFilters(&pidRuntime);
-    feedforwardAveraging = pidRuntime.feedforwardAveraging;
+    feedforwardSmoothFactor = pidRuntime.feedforwardSmoothFactor;
+    initFeedforwardAveraging();
     pt1FilterInit(&feedforwardYawHoldLpf, 0.0f);
 #endif // USE_FEEDFORWARD
 
@@ -939,9 +964,6 @@ void initRcProcessing(void)
 #ifdef USE_FEEDFORWARD
         feedforwardSmoothed[i] = 0.0f;
         feedforwardRaw[i] = 0.0f;
-        if (feedforwardAveraging) {
-            laggedMovingAverageInit(&feedforwardDeltaAvg[i].filter, feedforwardAveraging + 1, (float *)&feedforwardDeltaAvg[i].buf[0]);
-        }
 #endif // USE_FEEDFORWARD
     }
 
