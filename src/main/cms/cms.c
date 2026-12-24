@@ -1499,6 +1499,9 @@ static void cmsUpdate(uint32_t currentTimeUs)
             rcDelayMs = BUTTON_PAUSE;    // Tends to overshoot if BUTTON_TIME
         }
     } else {
+        // some entries show names from the CLI's tables, and those stay in program flash
+        PROGRAM_FLASH_WAIT();
+
         displayBeginTransaction(pCurrentDisplay, DISPLAY_TRANSACTION_OPT_RESET_DRAWING);
 
         rcDelayMs = cmsScanKeys(currentTimeMs, lastCalledMs, rcDelayMs);
