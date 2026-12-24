@@ -264,6 +264,11 @@ bool rtcGetDateTime(dateTime_t *dt)
 
 bool rtcSetDateTime(dateTime_t *dt)
 {
+    // the month is an index into a table, and dates come from GPS modules
+    if (dt->month < 1 || dt->month > 12 || dt->day < 1 || dt->day > 31) {
+        return false;
+    }
+
     rtcTime_t t = dateTimeToRtcTime(dt);
     return rtcSet(&t);
 }

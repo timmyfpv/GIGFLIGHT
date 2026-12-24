@@ -1868,7 +1868,8 @@ static void parseFieldNmea(gpsDataNmea_t *data, char *str, uint8_t gpsFrame, uin
         svSatNum    = svPacketIdx + (4 * (svMessageNum - 1)); // global satellite number
         svSatParam  = idx - 3 - (4 * (svPacketIdx - 1)); // parameter number for satellite
 
-        if (svSatNum > GPS_SV_MAXSATS_LEGACY)
+        // a missing or bad message number makes this 0
+        if (svSatNum == 0 || svSatNum > GPS_SV_MAXSATS_LEGACY)
             break;
 
         switch (svSatParam) {
@@ -2676,14 +2677,17 @@ static bool UBLOX_parse_gps(void)
         break;
     case CLSMSG(CLASS_CFG, MSG_CFG_GNSS):
         {
-            const uint16_t messageSize = 4 + (ubxRcvMsgPayload.ubxCfgGnss.numConfigBlocks * sizeof(ubxConfigblock_t));
+            // more blocks than we can store: a reply built from them would be wrong, leave the module as it is
+            const unsigned numConfigBlocks = ubxRcvMsgPayload.ubxCfgGnss.numConfigBlocks;
+            if (numConfigBlocks > ARRAYLEN(ubxRcvMsgPayload.ubxCfgGnss.configblocks)) {
+                break;
+            }
+
+            const uint16_t messageSize = 4 + (numConfigBlocks * sizeof(ubxConfigblock_t));
             ubxMessage_t tx_buffer;
+            memcpy(&tx_buffer.payload, &ubxRcvMsgPayload, messageSize);
 
-            // prevent buffer overflow on invalid numConfigBlocks
-            const int size = MIN(messageSize, sizeof(tx_buffer.payload));
-            memcpy(&tx_buffer.payload, &ubxRcvMsgPayload, size);
-
-            for (int i = 0; i < ubxRcvMsgPayload.ubxCfgGnss.numConfigBlocks; i++) {
+            for (unsigned i = 0; i < numConfigBlocks; i++) {
                 if (ubxRcvMsgPayload.ubxCfgGnss.configblocks[i].gnssId == UBLOX_GNSS_SBAS) {
                     if (gpsConfig()->sbasMode == SBAS_NONE) {
                         tx_buffer.payload.cfg_gnss.configblocks[i].flags &= ~UBLOX_GNSS_ENABLE; // Disable SBAS
