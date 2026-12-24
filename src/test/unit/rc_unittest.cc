@@ -182,7 +182,7 @@ protected:
         loadControlRateProfile();
 
         memset(getRcSmoothingData(), 0, sizeof(rcSmoothingFilter_t));
-        rcData[THROTTLE] = rcUsToNorm(2000);
+        rcData[THROTTLE] = 2000;
         initRcProcessing();
     }
 
