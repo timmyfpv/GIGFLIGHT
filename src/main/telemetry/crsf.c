@@ -1461,15 +1461,20 @@ void handleCrsfTelemetry(timeUs_t currentTimeUs)
 }
 
 #if defined(UNIT_TEST) || defined(USE_RX_EXPRESSLRS)
+// These two are built right in the caller's buffer of CRSF_FRAME_SIZE_MAX bytes: with the receiver on its own
+// core, a sensor frame and an MSP reply can be in the making at the same moment.
+static void crsfInitializeBuf(sbuf_t *dst, uint8_t *frame)
+{
+    dst->ptr = frame;
+    dst->end = frame + CRSF_FRAME_SIZE_MAX;
+
+    sbufWriteU8(dst, CRSF_SYNC_BYTE);
+}
+
 static int crsfFinalizeBuf(sbuf_t *dst, uint8_t *frame)
 {
-    crc8_dvb_s2_sbuf_append(dst, &crsfFrame[2]); // start at byte 2, since CRC does not include device address and frame length
-    sbufSwitchToReader(dst, crsfFrame);
-    const int frameSize = sbufBytesRemaining(dst);
-    for (int ii = 0; sbufBytesRemaining(dst); ++ii) {
-        frame[ii] = sbufReadU8(dst);
-    }
-    return frameSize;
+    crc8_dvb_s2_sbuf_append(dst, &frame[2]); // start at byte 2, since CRC does not include device address and frame length
+    return sbufPtr(dst) - frame;
 }
 
 int getCrsfFrame(uint8_t *frame, crsfFrameType_e frameType)
@@ -1477,7 +1482,7 @@ int getCrsfFrame(uint8_t *frame, crsfFrameType_e frameType)
     sbuf_t crsfFrameBuf;
     sbuf_t *sbuf = &crsfFrameBuf;
 
-    crsfInitializeFrame(sbuf);
+    crsfInitializeBuf(sbuf, frame);
     switch (frameType) {
     default:
     case CRSF_FRAMETYPE_ATTITUDE:
@@ -1528,7 +1533,7 @@ int getCrsfMspFrame(uint8_t *frame, uint8_t *payload, const uint8_t payloadSize)
     sbuf_t crsfFrameBuf;
     sbuf_t *sbuf = &crsfFrameBuf;
 
-    crsfInitializeFrame(sbuf);
+    crsfInitializeBuf(sbuf, frame);
     sbufWriteU8(sbuf, payloadSize + CRSF_FRAME_LENGTH_EXT_TYPE_CRC);
     sbufWriteU8(sbuf, CRSF_FRAMETYPE_MSP_RESP);
     sbufWriteU8(sbuf, CRSF_ADDRESS_RADIO_TRANSMITTER);
