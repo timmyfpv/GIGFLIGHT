@@ -235,6 +235,19 @@ static void validateAndFixConfig(void)
         PG_RESET(serialConfig);
     }
 
+    // Older releases stored any channel map sent over MSP. A channel that does not exist would be read
+    // outside of the received frame, and one used twice would move two sticks at once.
+    uint8_t mapped = 0;
+    for (unsigned i = 0; i < RX_MAPPABLE_CHANNEL_COUNT; i++) {
+        const uint8_t channel = rxConfig()->rcmap[i];
+        if (channel < RX_MAPPABLE_CHANNEL_COUNT) {
+            mapped |= 1 << channel;
+        }
+    }
+    if (mapped != (1 << RX_MAPPABLE_CHANNEL_COUNT) - 1) {
+        parseRcChannels("AETR1234", rxConfigMutable());
+    }
+
 #if defined(USE_GPS)
     const serialPortConfig_t *gpsSerial = findSerialPortConfig(FUNCTION_GPS);
     if (GPS_PROVIDER_REQUIRES_NO_SERIAL_PORT(gpsConfig()->provider) && gpsSerial) {
