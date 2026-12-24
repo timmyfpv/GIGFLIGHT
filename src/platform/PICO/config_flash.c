@@ -27,10 +27,18 @@
 
 #include "hardware/flash.h"
 #include "hardware/sync.h"
+#include "hardware/structs/qmi.h"
 
 #ifdef USE_MULTICORE
 #include "pico/multicore.h"
 #endif
+
+void picoProgramFlashWait(void)
+{
+    while (qmi_hw->direct_csr & QMI_DIRECT_CSR_EN_BITS) {
+        tight_loop_contents();
+    }
+}
 
 #if defined(CONFIG_IN_FLASH)
 
@@ -53,6 +61,9 @@ configStreamerResult_e configWriteWord(uintptr_t address, config_streamer_buffer
 {
     // pico-sdk flash_range functions use the offset from start of FLASH
     uint32_t flash_offs = address - XIP_BASE;
+
+    // Erasing and programming use the same bus as the blackbox flash
+    picoProgramFlashWait();
 
 #ifdef USE_MULTICORE
     // XIP is unavailable while erasing/programming, so park core 1 (in RAM) meanwhile

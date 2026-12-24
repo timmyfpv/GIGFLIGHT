@@ -731,6 +731,8 @@ void validateAndFixBlackBox(void) {
 
 bool readEEPROM(void)
 {
+    PROGRAM_FLASH_WAIT();
+
     suspendRxSignal();
 
     // Sanity check, read flash
@@ -749,6 +751,8 @@ bool readEEPROM(void)
 
 void writeUnmodifiedConfigToEEPROM(void)
 {
+    PROGRAM_FLASH_WAIT();
+
     validateAndFixConfig();
 
     suspendRxSignal();
@@ -771,6 +775,8 @@ void writeEEPROM(void)
 
 bool resetEEPROM(void)
 {
+    PROGRAM_FLASH_WAIT();
+
     resetConfig();
 
     writeUnmodifiedConfigToEEPROM();

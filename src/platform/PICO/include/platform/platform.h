@@ -37,6 +37,12 @@
 #undef MAX
 #undef MIN
 
+// The program flash cannot be read (bus fault) while the blackbox flash has the QMI bus in
+// direct mode. Its transfers are started by tasks and ended by an interrupt, so waiting once
+// is enough until the calling task returns. Never call this with interrupts masked.
+void picoProgramFlashWait(void);
+#define PROGRAM_FLASH_WAIT()         picoProgramFlashWait()
+
 #define NVIC_PriorityGroup_2         0x500
 #define PLATFORM_NO_LIBC             0
 #define DEFIO_PORT_PINS              64

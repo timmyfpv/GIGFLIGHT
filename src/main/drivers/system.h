@@ -23,6 +23,12 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+// Platforms on which program flash can be out of reach for a moment define this in platform.h.
+// Used before running code or reading settings that stay in flash (cli/, pg/, saved config).
+#ifndef PROGRAM_FLASH_WAIT
+#define PROGRAM_FLASH_WAIT()    do { } while (0)
+#endif
+
 void systemInit(void);
 
 typedef enum {

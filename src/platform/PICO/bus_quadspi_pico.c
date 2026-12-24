@@ -234,6 +234,7 @@ static void quadSpiDmaSegment(const extDevice_t *dev, busSegment_t *segment)
                 bus->curSegment = (busSegment_t *)BUS_QSPI_FREE;
                 // Negate CS
                 qmi_cs1_assert(dev, false);
+                qmi_direct_disable();
                 return;
             }
         } else {

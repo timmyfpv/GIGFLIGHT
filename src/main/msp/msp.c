@@ -2793,6 +2793,8 @@ RAM_CODE static mspResult_e mspFcProcessOutCommandWithArg(mspDescriptor_t srcDes
             sbufReadData(src, cmdline, len);
             cmdline[len] = '\0';
 
+            PROGRAM_FLASH_WAIT();
+
             char *eq = strstr(cmdline, "=");
             if (eq) {
                 // set mode: "name = value"
@@ -2833,6 +2835,8 @@ RAM_CODE static mspResult_e mspFcProcessOutCommandWithArg(mspDescriptor_t srcDes
             if (len == 0 || len > 128) {
                 return MSP_RESULT_ERROR;
             }
+
+            PROGRAM_FLASH_WAIT();
 
             // parse request: name\0<offset_u16>  (offset is optional, defaults to 0)
             char payload[129];

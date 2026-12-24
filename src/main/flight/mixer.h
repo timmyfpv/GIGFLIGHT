@@ -72,7 +72,10 @@ typedef enum
     MIXER_LINEAR = 1,
     MIXER_DYNAMIC = 2,
     MIXER_EZLANDING = 3,
+    MIXER_TYPE_COUNT,   // must be the last entry
 } mixerType_e;
+
+extern const char * const lookupTableMixerType[MIXER_TYPE_COUNT];
 
 // Custom mixer data per motor
 typedef struct motorMixer_s {

@@ -46,6 +46,8 @@ typedef enum {
     THROTTLE_LIMIT_TYPE_COUNT   // must be the last entry
 } throttleLimitType_e;
 
+extern const char * const lookupTableThrottleLimitType[THROTTLE_LIMIT_TYPE_COUNT];
+
 #define MAX_RATE_PROFILE_NAME_LENGTH 8u
 
 typedef struct controlRateConfig_s {

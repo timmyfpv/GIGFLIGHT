@@ -81,6 +81,12 @@ PG_REGISTER_ARRAY(motorMixer_t, MAX_SUPPORTED_MOTORS, customMotorMixer, PG_MOTOR
 
 mixerMode_e currentMixerMode;
 
+// Not in cli/settings.c, as the blackbox header is written after arming: some targets keep
+// cli/ in flash, which cannot be read while the blackbox is using the flash bus
+const char * const lookupTableMixerType[MIXER_TYPE_COUNT] = {
+    "LEGACY", "LINEAR", "DYNAMIC", "EZLANDING",
+};
+
 static const motorMixer_t mixerQuadX[] = {
     { 1.0f, -1.0f,  1.0f, -1.0f },          // REAR_R
     { 1.0f, -1.0f, -1.0f,  1.0f },          // FRONT_R

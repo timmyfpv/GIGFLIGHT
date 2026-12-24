@@ -465,6 +465,7 @@ static void mspProcessPendingRequest(mspPort_t * mspPort)
         mspPort->pendingRequest = MSP_PENDING_NONE;
         mspPort->portState = PORT_CLI_ACTIVE;
 
+        PROGRAM_FLASH_WAIT();
         cliEnter(mspPort->port, true);
         break;
 #endif
@@ -557,6 +558,7 @@ void mspSerialProcess(mspEvaluateNonMspData_e evaluateNonMspData, mspProcessComm
                     mspPort->pendingRequest = MSP_PENDING_CLI;
                 } else if (c == 0x2) {
                     mspPort->portState = PORT_CLI_CMD;
+                    PROGRAM_FLASH_WAIT();
                     cliEnter(mspPort->port, false);
 #endif
                 } else if (mspPort->pendingRequest == MSP_PENDING_BOOTLOADER_ROM) {
@@ -576,6 +578,7 @@ void mspSerialProcess(mspEvaluateNonMspData_e evaluateNonMspData, mspProcessComm
 #ifdef USE_CLI
         case PORT_CLI_ACTIVE:
         case PORT_CLI_CMD:
+            PROGRAM_FLASH_WAIT();
             if (!cliProcess()) {
                 mspPort->portState = PORT_IDLE;
             }

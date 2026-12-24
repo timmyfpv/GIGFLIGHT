@@ -67,6 +67,12 @@ void pgResetFn_controlRateProfiles(controlRateConfig_t *controlRateConfig)
     }
 }
 
+// Not in cli/settings.c, as the OSD reads it after arming: some targets keep cli/ in flash,
+// which cannot be read while the blackbox is using the flash bus
+const char * const lookupTableThrottleLimitType[THROTTLE_LIMIT_TYPE_COUNT] = {
+    "OFF", "SCALE", "CLIP"
+};
+
 const ratesSettingsLimits_t ratesSettingLimits[RATES_TYPE_COUNT] = {
     [RATES_TYPE_BETAFLIGHT] = { 255, 100, 100 },
     [RATES_TYPE_RACEFLIGHT] = { 200, 255, 100 },
