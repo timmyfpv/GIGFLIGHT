@@ -257,9 +257,33 @@ void spiInternalStopDMA (const extDevice_t *dev)
     }
 }
 
+// After a transfer that never completed: leave nothing behind that the next one could take for its own
 void spiInternalAbortDMA(const extDevice_t *dev)
 {
-    spiInternalStopDMA(dev);
+    busDevice_t *bus = dev->bus;
+    spi_hw_t *spi = spi_get_hw(SPI_INST(bus->busType_u.spi.instance));
+
+    if (!bus->dmaTx || !bus->dmaRx) {
+        return;
+    }
+
+    // TX first, so that no more bytes are clocked while RX is stopped
+    dma_channel_abort(bus->dmaTx->channel);
+    dma_channel_abort(bus->dmaRx->channel);
+
+    // What is in the TX FIFO still goes out: 8 bytes take 64us at 1MHz
+    const uint32_t startUs = time_us_32();
+    while ((spi->sr & SPI_SSPSR_BSY_BITS) && time_us_32() - startUs < 100) {
+        tight_loop_contents();
+    }
+    while (spi->sr & SPI_SSPSR_RNE_BITS) {
+        (void)spi->dr;
+    }
+    spi->icr = SPI_SSPICR_RORIC_BITS;
+
+    // A completion raised meanwhile belongs to the aborted transfer
+    dma_channel_acknowledge_irq0(bus->dmaRx->channel);
+    dma_channel_acknowledge_irq1(bus->dmaRx->channel);
 }
 
 // Interrupt handler for SPI receive DMA completion

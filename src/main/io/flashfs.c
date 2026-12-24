@@ -563,6 +563,11 @@ void flashfsWrite(const uint8_t *data, unsigned int len, bool sync)
     if (bufCount && (totalBufSize >= FLASHFS_WRITE_BUFFER_AUTO_FLUSH_LEN)) {
         flashfsWriteBuffers(buffers, bufferSizes, bufCount, sync);
     }
+
+    if (sync) {
+        // The caller may run from the program flash, which is out of reach during the transfer
+        PROGRAM_FLASH_WAIT();
+    }
 }
 
 /**

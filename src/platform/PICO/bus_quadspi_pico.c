@@ -294,9 +294,13 @@ static void quadSpiIrqHandler(dmaChannelDescriptor_t* descriptor)
     if (bus->curSegment->callback) {
         switch(bus->curSegment->callback(dev->callbackArg)) {
         case BUS_BUSY:
-            // Repeat the last DMA segment
-            bus->curSegment--;
-            break;
+            // Repeat the last DMA segment. It may be the first of the list, so do not step back to
+            // the one before it.
+            if (bus->curSegment->negateCS) {
+                qmi_cs1_assert(dev, true);
+            }
+            quadSpiDmaSegment(dev, (busSegment_t *)bus->curSegment);
+            return;
 
         case BUS_ABORT:
             // Skip to the end of the segment list
