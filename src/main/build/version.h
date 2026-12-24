@@ -25,6 +25,12 @@
 #define FC_FIRMWARE_NAME            "GIGFLIGHT"
 #define FC_FIRMWARE_IDENTIFIER      "GIGF"
 
+// The Betaflight release that this firmware is built on, for other software that has to know how
+// to read our data: HD video units (MSP_FC_VARIANT) and blackbox log viewers
+#define FC_BASE_NAME                "Betaflight"
+#define FC_BASE_IDENTIFIER          "BTFL"
+#define FC_BASE_VERSION_STRING      "2026.6.2"
+
 #define FC_CALVER_BASE_YEAR 2000
 
 // The year the release is made

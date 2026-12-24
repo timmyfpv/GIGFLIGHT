@@ -698,7 +698,9 @@ RAM_CODE static bool mspCommonProcessOutCommand(mspDescriptor_t srcDesc, int16_t
         break;
 
     case MSP_FC_VARIANT:
-        sbufWriteData(dst, flightControllerIdentifier, FLIGHT_CONTROLLER_IDENTIFIER_LENGTH);
+        // HD video units pick their behaviour by this: HDZero, for one, ignores the VTX settings
+        // and never sets the HD OSD canvas for an identifier that it does not know
+        sbufWriteData(dst, mspSrcIsVtxPort(srcDesc) ? FC_BASE_IDENTIFIER : flightControllerIdentifier, FLIGHT_CONTROLLER_IDENTIFIER_LENGTH);
         break;
 
     case MSP_FC_VERSION:
