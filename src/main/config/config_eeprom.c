@@ -34,6 +34,8 @@
 #include "config/config_streamer.h"
 #include "config/config_streamer_impl.h"
 
+#include "fc/board_setup.h"
+
 #include "pg/pg.h"
 #include "pg/pg_ids.h"
 #include "config/config.h"
@@ -656,6 +658,9 @@ static const configRecord_t *findEEPROM(const pgRegistry_t *reg, configRecordFla
 bool loadEEPROM(void)
 {
     bool success = true;
+#ifdef USE_GIGFLIGHT_SETUP
+    const pgRegistry_t *newSetup = NULL;
+#endif
 
     PG_FOREACH(reg) {
         const configRecord_t *rec = findEEPROM(reg, CR_CLASSICATION_SYSTEM);
@@ -667,13 +672,27 @@ bool loadEEPROM(void)
         } else {
             pgReset(reg);
             // Older AIO builds have no lane record. Its reset value exactly
-            // reproduces their shared output. Keep all other PG checks strict.
+            // reproduces their shared output. Nor do they have a setup record,
+            // which follows from the other settings once those are loaded.
+            // Keep all other PG checks strict.
+#ifdef USE_GIGFLIGHT_SETUP
+            if (pgN(reg) == PG_GIGFLIGHT_SETUP) {
+                newSetup = reg;
+            } else
+#endif
             if (pgN(reg) != PG_GIGFLIGHT_LED_LANES) {
                 success = false;
             }
         }
         *reg->fnv_hash = fnv_update(FNV_OFFSET_BASIS, reg->address, pgSize(reg));
     }
+
+#ifdef USE_GIGFLIGHT_SETUP
+    if (newSetup && success) {
+        // Not hashed again: it differs from what is stored, so the next save writes it.
+        boardSetupMigrate();
+    }
+#endif
 
     return success;
 }

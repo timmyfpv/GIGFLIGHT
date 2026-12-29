@@ -50,6 +50,7 @@
 
 #include "config/config.h"
 #include "fc/controlrate_profile.h"
+#include "fc/board_setup.h"
 #include "fc/core.h"
 #include "fc/gps_lap_timer.h"
 #include "fc/parameter_names.h"
@@ -1459,6 +1460,10 @@ const clivalue_t valueTable[] = {
     { "telemetry_disabled_sensors", VAR_UINT32 | MASTER_VALUE, .config.u32Max = SENSOR_ALL, PG_TELEMETRY_CONFIG, offsetof(telemetryConfig_t, disabledSensors)},
 #endif
 #endif // USE_TELEMETRY
+
+#ifdef USE_GIGFLIGHT_SETUP
+    { "setup_checked", VAR_UINT8 | MASTER_VALUE, .config.minmaxUnsigned = { 0, SETUP_CHECKS }, PG_GIGFLIGHT_SETUP, offsetof(boardSetup_t, checked) },
+#endif
 
 // PG_LED_STRIP_CONFIG
 #ifdef USE_LED_STRIP

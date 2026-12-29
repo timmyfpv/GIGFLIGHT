@@ -66,6 +66,17 @@ atomic_unittest_SRC := \
 		$(USER_DIR)/build/atomic.c \
 		$(TEST_DIR)/atomic_unittest_c.c
 
+board_setup_unittest_SRC := \
+		$(USER_DIR)/fc/board_setup.c \
+		$(USER_DIR)/common/crc.c \
+		$(USER_DIR)/common/streambuf.c \
+		$(USER_DIR)/pg/pg.c
+
+board_setup_unittest_DEFINES := \
+		USE_GIGFLIGHT_SETUP= \
+		USE_RX_SPI= \
+		USE_RX_EXPRESSLRS=
+
 beeper_unittest_SRC := \
 		$(USER_DIR)/io/beeper.c
 

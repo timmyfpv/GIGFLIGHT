@@ -115,11 +115,15 @@ static void resetFlightDynamicsTrims(flightDynamicsTrims_t *accZero)
     accZero->values.calibrationCompleted = 0;
 }
 
+#ifndef DEFAULT_ACC_HARDWARE
+#define DEFAULT_ACC_HARDWARE ACC_DEFAULT
+#endif
+
 static void pgResetFn_accelerometerConfig(accelerometerConfig_t *instance)
 {
     RESET_CONFIG_2(accelerometerConfig_t, instance,
         .acc_lpf_hz = 25, // ATTITUDE/IMU runs at 100Hz (acro) or 500Hz (level modes) so we need to set 50 Hz (or lower) to avoid aliasing
-        .acc_hardware = ACC_DEFAULT,
+        .acc_hardware = DEFAULT_ACC_HARDWARE,
         .acc_high_fsr = false,
     );
     resetRollAndPitchTrims(&instance->accelerometerTrims);

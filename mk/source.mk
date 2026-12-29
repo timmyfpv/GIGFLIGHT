@@ -159,6 +159,7 @@ COMMON_SRC = \
             drivers/rx/rx_xn297.c \
             drivers/rx/rx_pwm.c \
             drivers/serial_softserial.c \
+            fc/board_setup.c \
             fc/core.c \
             fc/gps_lap_timer.c \
             fc/rc.c \

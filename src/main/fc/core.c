@@ -116,6 +116,7 @@
 
 #include "telemetry/telemetry.h"
 
+#include "board_setup.h"
 #include "core.h"
 
 enum {
@@ -462,6 +463,14 @@ if (crashFlipModeActive) {
         if (!isMotorProtocolEnabled()) {
             setArmingDisabled(ARMING_DISABLED_MOTOR_PROTOCOL);
         }
+
+#ifdef USE_GIGFLIGHT_SETUP
+        if (boardSetupMissing()) {
+            setArmingDisabled(ARMING_DISABLED_SETUP);
+        } else {
+            unsetArmingDisabled(ARMING_DISABLED_SETUP);
+        }
+#endif
 
         if (!isUsingSticksForArming()) {
             if (!IS_RC_MODE_ACTIVE(BOXARM)) {

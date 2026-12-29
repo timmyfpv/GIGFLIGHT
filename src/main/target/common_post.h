@@ -994,3 +994,12 @@ extern struct linker_symbol __fontdata_end;
 #if !defined(ENABLE_UNUSED_PINS_INIT)
 #define ENABLE_UNUSED_PINS_INIT 1
 #endif
+
+// The GIGFPV boards ask for a short first setup before they arm (fc/board_setup.h), and leave
+// the accelerometer off until somebody wants a level mode.
+#if defined(USE_RX_EXPRESSLRS_BIND_PHRASE) && !defined(USE_GIGFLIGHT_SETUP)
+#define USE_GIGFLIGHT_SETUP
+#endif
+#if defined(USE_GIGFLIGHT_SETUP) && !defined(DEFAULT_ACC_HARDWARE)
+#define DEFAULT_ACC_HARDWARE ACC_NONE
+#endif

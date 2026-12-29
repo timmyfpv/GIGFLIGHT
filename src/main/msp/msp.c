@@ -75,6 +75,7 @@
 
 #include "fc/board_info.h"
 #include "fc/controlrate_profile.h"
+#include "fc/board_setup.h"
 #include "fc/core.h"
 #include "fc/dispatch.h"
 #include "fc/rc.h"
@@ -718,6 +719,13 @@ RAM_CODE static bool mspCommonProcessOutCommand(mspDescriptor_t srcDesc, int16_t
         sbufWriteU8(dst, ledLaneMask());
         sbufWriteU8(dst, LED_STRIP_MAX_LENGTH);
         sbufWriteData(dst, ledLanes(), sizeof(ledLanes_t));
+        break;
+#endif
+
+#ifdef USE_GIGFLIGHT_SETUP
+    case MSP2_GIGFLIGHT_SETUP:
+        sbufWriteU8(dst, boardSetupMissing());
+        sbufWriteU8(dst, boardSetup()->checked);
         break;
 #endif
 
@@ -4322,6 +4330,15 @@ RAM_CODE static mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, int16_t
             color->s = sbufReadU8(src);
             color->v = sbufReadU8(src);
         }
+        break;
+#endif
+
+#ifdef USE_GIGFLIGHT_SETUP
+    case MSP2_GIGFLIGHT_SET_SETUP:
+        if (ARMING_FLAG(ARMED) || dataSize != 1) {
+            return MSP_RESULT_ERROR;
+        }
+        boardSetupMutable()->checked = sbufReadU8(src) & SETUP_CHECKS;
         break;
 #endif
 
