@@ -581,6 +581,10 @@ check-pg-ids:
 	awk -f $(TEST_DIR)/check_pg_ids.awk $$pg
 
 
+crc_unittest_SRC := \
+		$(USER_DIR)/common/crc.c \
+		$(USER_DIR)/common/streambuf.c
+
 huffman_unittest_SRC := \
 		$(USER_DIR)/common/huffman.c \
 		$(USER_DIR)/common/huffman_table.c

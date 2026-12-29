@@ -550,3 +550,73 @@ TEST(HuffmanUnittest, TestHuffmanDecode)
 
 extern "C" {
 }
+
+// The encoder a bit at a time, what huffmanEncodeBufStreaming() has to match to the byte
+static int encodeBitByBit(huffmanState_t *state, const uint8_t *inBuf, int inLen)
+{
+    uint8_t *savedOutBytePtr = state->outByte;
+    uint8_t savedOutByte = *savedOutBytePtr;
+
+    for (const uint8_t *pos = inBuf, *end = inBuf + inLen; pos < end; ++pos) {
+        const int huffCodeLen = huffmanTable[*pos].codeLen;
+        const uint16_t huffCode = huffmanTable[*pos].code << 4;
+        uint16_t testBit = 0x8000;
+
+        for (int jj = 0; jj < huffCodeLen; ++jj) {
+            if (huffCode & testBit) {
+                *state->outByte |= state->outBit;
+            }
+            testBit >>= 1;
+            state->outBit >>= 1;
+            if (state->outBit == 0) {
+                state->outBit = 0x80;
+                ++state->outByte;
+                *state->outByte = 0;
+                ++state->bytesWritten;
+            }
+            if (state->bytesWritten >= state->outBufLen && (pos < end - 1 || jj < huffCodeLen - 1)) {
+                *savedOutBytePtr = savedOutByte;
+                return -1;
+            }
+        }
+    }
+    return 0;
+}
+
+TEST(HuffmanUnittest, StreamingMatchesBitByBit)
+{
+    static uint8_t in[256], a[1100], b[1100];
+    uint32_t seed = 1;
+    int overflows = 0;
+
+    for (int round = 0; round < 20000; round++) {
+        memset(a, 0x5A, sizeof(a));
+        memset(b, 0x5A, sizeof(b));
+        a[0] = b[0] = 0;
+        const uint16_t outLen = round % 1024;
+        huffmanState_t sa = { .outByte = a, .bytesWritten = 0, .outBufLen = outLen, .outBit = 0x80 };
+        huffmanState_t sb = { .outByte = b, .bytesWritten = 0, .outBufLen = outLen, .outBit = 0x80 };
+
+        for (int block = 0; block < 6; block++) {
+            seed = seed * 1103515245 + 12345;
+            const int len = (seed >> 16) % 257;
+            const int spread = (round % 3) ? 8 : 256; // mostly small values as in a log, sometimes anything
+            for (int i = 0; i < len; i++) {
+                seed = seed * 1103515245 + 12345;
+                in[i] = (seed >> 16) % spread;
+            }
+            const int ra = encodeBitByBit(&sa, in, len);
+            const int rb = huffmanEncodeBufStreaming(&sb, in, len, huffmanTable);
+            ASSERT_EQ(ra, rb);
+            ASSERT_EQ(sa.bytesWritten, sb.bytesWritten);
+            ASSERT_EQ(sa.outBit, sb.outBit);
+            ASSERT_EQ(sa.outByte - a, sb.outByte - b);
+            ASSERT_EQ(0, memcmp(a, b, sizeof(a)));
+            if (ra) {
+                overflows++;
+                break;
+            }
+        }
+    }
+    EXPECT_GT(overflows, 1000);
+}

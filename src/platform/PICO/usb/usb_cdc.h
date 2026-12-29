@@ -27,12 +27,13 @@
 #include "platform.h"
 
 void cdc_usb_write_flush(void);
+void cdc_usb_wait_sent(uint32_t timeoutUs);
 int cdc_usb_write(const uint8_t *buf, unsigned length);
 int cdc_usb_read(uint8_t *buf, unsigned length);
 void cdc_usb_init(void);
 bool cdc_usb_deinit(void);
 bool cdc_usb_configured(void);
 bool cdc_usb_connected(void);
-bool cdc_usb_bytes_available(void);
+uint32_t cdc_usb_bytes_available(void);
 uint32_t cdc_usb_baud_rate(void);
 uint32_t cdc_usb_tx_bytes_free(void);

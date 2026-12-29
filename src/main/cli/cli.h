@@ -34,7 +34,7 @@ void cliProcessConfigFile(const char *filename);
 
 #ifdef USE_CLI
 #define CLI_IN_BUFFER_SIZE  256
-#define CLI_OUT_BUFFER_SIZE 64
+#define CLI_OUT_BUFFER_SIZE 256
 
 int cliGetSettingByName(const char *name, char *buf, int bufLen);
 int cliGetSettingInfoByName(const char *name, int offset, char *buf, int bufLen, int *totalLen);

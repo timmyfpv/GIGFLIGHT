@@ -170,6 +170,15 @@ void cdc_usb_write_flush(void)
     mutex_exit(&cdc_usb_mutex);
 }
 
+// Give the host the time to fetch what is still waiting, before a reset. The USB interrupt does the sending.
+void cdc_usb_wait_sent(uint32_t timeoutUs)
+{
+    const uint64_t start = time_us_64();
+    while (cdc_usb_connected() && tud_cdc_write_available() < CFG_TUD_CDC_TX_BUFSIZE && time_us_64() - start < timeoutUs) {
+        tight_loop_contents();
+    }
+}
+
 int cdc_usb_read(uint8_t *buf, unsigned length)
 {
     // note we perform this check outside the lock, to try and prevent possible deadlock conditions
@@ -270,7 +279,7 @@ bool cdc_usb_connected(void)
     return tud_cdc_connected();
 }
 
-bool cdc_usb_bytes_available(void)
+uint32_t cdc_usb_bytes_available(void)
 {
     return tud_cdc_available();
 }

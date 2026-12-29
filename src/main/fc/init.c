@@ -772,7 +772,14 @@ void initPhase3(void)
     LED0_OFF;
     LED2_OFF;
 
-    for (int i = 0; i < 10; i++) {
+    int startupBlinks = 10;
+#ifdef PICO_BUILD
+    if (isMPUSoftReset()) {
+        // Half a second of blinking is for plugging in the battery, not for every save
+        startupBlinks = 2;
+    }
+#endif
+    for (int i = 0; i < startupBlinks; i++) {
         LED1_TOGGLE;
         LED0_TOGGLE;
 #if defined(USE_BEEPER)

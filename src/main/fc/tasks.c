@@ -157,6 +157,8 @@ static bool checkUsbLinkLost(void)
 }
 #endif
 
+#define SERIAL_CONFIGURATOR_RATE_HZ 1000
+
 static void taskHandleSerial(timeUs_t currentTimeUs)
 {
 #if ENABLE_BF_OBL
@@ -177,6 +179,16 @@ static void taskHandleSerial(timeUs_t currentTimeUs)
         mixerResetDisarmedMotors();
     }
 #endif
+
+    // With a configurator on the line and the motors not armed every request is answered within a millisecond.
+    // It goes back to the configured rate in flight and when nobody is asking.
+    static bool fastSerial = false;
+    const bool wantFastSerial = !ARMING_FLAG(ARMED) && mspSerialIsConfiguratorActive();
+    if (wantFastSerial != fastSerial) {
+        fastSerial = wantFastSerial;
+        const int configuredHz = serialConfig()->serial_update_rate_hz;
+        rescheduleTask(TASK_SELF, TASK_PERIOD_HZ(fastSerial ? MAX(configuredHz, SERIAL_CONFIGURATOR_RATE_HZ) : configuredHz));
+    }
 
     bool evaluateMspData = ARMING_FLAG(ARMED) ? MSP_SKIP_NON_MSP_DATA : MSP_EVALUATE_NON_MSP_DATA;
     mspSerialProcess(evaluateMspData, mspFcProcessCommand, mspFcProcessReply);

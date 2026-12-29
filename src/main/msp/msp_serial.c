@@ -312,6 +312,19 @@ static int mspSerialSendFrame(mspPort_t *msp, const uint8_t * hdr, int hdrLen, c
         return 0;
     }
 
+    // Most answers are small: hand them over in one piece, so that they leave in one USB packet
+    uint8_t frame[64];
+    if (totalFrameLength <= (int)sizeof(frame)) {
+        memcpy(frame, hdr, hdrLen);
+        memcpy(frame + hdrLen, data, dataLen);
+        memcpy(frame + hdrLen + dataLen, crc, crcLen);
+        serialBeginWrite(msp->port);
+        serialWriteBufNoFlush(msp->port, frame, totalFrameLength);
+        serialEndWrite(msp->port);
+
+        return totalFrameLength;
+    }
+
     // Transmit frame
     serialBeginWrite(msp->port);
     serialWriteBufNoFlush(msp->port, hdr, hdrLen);

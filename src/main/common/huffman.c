@@ -69,7 +69,36 @@ int huffmanEncodeBufStreaming(huffmanState_t *state, const uint8_t *inBuf, int i
     uint8_t *savedOutBytePtr = state->outByte;
     uint8_t savedOutByte = *savedOutBytePtr;
 
-    for (const uint8_t *pos = inBuf, *end = inBuf + inLen; pos < end; ++pos) {
+    const uint8_t *pos = inBuf;
+    const uint8_t * const end = inBuf + inLen;
+
+    // A code is at most 12 bits, so it completes no more than two bytes. While there is room for that a whole code
+    // can be placed at once, the bit by bit loop below only has to find the exact end of the buffer.
+    if (pos < end && state->bytesWritten + 2 < state->outBufLen) {
+        uint8_t *outByte = state->outByte;
+        unsigned bits = __builtin_clz(state->outBit) - 24;  // bits already used in the current byte
+        uint32_t acc = (uint32_t)*outByte << 24;
+        unsigned written = state->bytesWritten;
+
+        while (pos < end && written + 2 < state->outBufLen) {
+            const huffmanTable_t entry = huffmanTable[*pos++];
+            acc |= ((uint32_t)entry.code << 20) >> bits;
+            bits += entry.codeLen;
+            while (bits >= 8) {
+                *outByte++ = acc >> 24;
+                acc <<= 8;
+                bits -= 8;
+                ++written;
+            }
+        }
+
+        *outByte = acc >> 24;
+        state->outByte = outByte;
+        state->outBit = 0x80 >> bits;
+        state->bytesWritten = written;
+    }
+
+    for (; pos < end; ++pos) {
         const int huffCodeLen = huffmanTable[*pos].codeLen;
         const uint16_t huffCode = huffmanTable[*pos].code << 4;
         uint16_t testBit = 0x8000;

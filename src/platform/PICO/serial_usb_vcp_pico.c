@@ -41,6 +41,11 @@
 
 static vcpPort_t vcpPort = { 0 };
 
+// Received bytes are fetched one USB packet at a time, each fetch takes a lock
+static uint8_t rxBuf[64];
+static uint8_t rxAt;
+static uint8_t rxCount;
+
 static void usbVcpSetBaudRate(serialPort_t *instance, uint32_t baudRate)
 {
     UNUSED(instance);
@@ -76,17 +81,24 @@ static bool isUsbVcpTransmitBufferEmpty(const serialPort_t *instance)
 static uint32_t usbVcpRxBytesAvailable(const serialPort_t *instance)
 {
     UNUSED(instance);
-    return cdc_usb_bytes_available();
+    return (rxCount - rxAt) + cdc_usb_bytes_available();
 }
 
 static uint8_t usbVcpRead(serialPort_t *instance)
 {
     UNUSED(instance);
 
-    uint8_t c = 0;
+    if (rxAt == rxCount) {
+        // errors are negative, they are no received byte
+        const int count = cdc_usb_read(rxBuf, sizeof(rxBuf));
+        rxAt = 0;
+        rxCount = count > 0 ? count : 0;
+        if (rxCount == 0) {
+            return 0;
+        }
+    }
 
-    // errors are negative, they are no received byte
-    return cdc_usb_read(&c, 1) == 1 ? c : 0;
+    return rxBuf[rxAt++];
 }
 
 static void usbVcpWriteBuf(serialPort_t *instance, const void *data, int count)

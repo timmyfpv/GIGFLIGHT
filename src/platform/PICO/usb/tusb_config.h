@@ -24,8 +24,8 @@
 #define CFG_TUD_ENABLED         1
 #define CFG_TUSB_RHPORT0_MODE   OPT_MODE_DEVICE
 #define CFG_TUD_CDC             1
-#define CFG_TUD_CDC_RX_BUFSIZE  256
-#define CFG_TUD_CDC_TX_BUFSIZE  256
+#define CFG_TUD_CDC_RX_BUFSIZE  512
+#define CFG_TUD_CDC_TX_BUFSIZE  2048 // most replies fit, so sending them does not hold up the main loop
 
 // Enable Mass Storage Class for TinyUSB on PICO platform
 #ifndef CFG_TUD_MSC

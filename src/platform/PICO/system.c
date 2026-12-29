@@ -35,6 +35,10 @@
 
 #include "platform/multicore.h"
 
+#ifdef USE_VCP
+#include "usb/usb_cdc.h"
+#endif
+
 #include "hardware/clocks.h"
 #include "hardware/ticks.h"
 #include "hardware/timer.h"
@@ -62,8 +66,23 @@ void __attribute__((constructor)) SystemInit (void)
 
 ////////////////////////////////////////////////////
 
+// Started again by the firmware itself (a save, an update), not by plugging in power
+bool isMPUSoftReset(void)
+{
+    return watchdog_caused_reboot();
+}
+
+static void finishUsbOutput(void)
+{
+#ifdef USE_VCP
+    cdc_usb_wait_sent(20000);
+#endif
+}
+
 void systemReset(void)
 {
+    finishUsbOutput();
+
     bprintf("*** PICO systemReset ***");
     //TODO: check
 
@@ -145,6 +164,7 @@ void systemResetToBootloader(bootloaderRequestType_e requestType)
 {
     switch (requestType) {
     case BOOTLOADER_REQUEST_ROM:
+        finishUsbOutput();
         rom_reset_usb_boot_extra(-1, 0, false);
         break;
     case BOOTLOADER_REQUEST_FLASH:

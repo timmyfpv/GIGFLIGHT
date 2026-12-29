@@ -321,9 +321,12 @@ static void cliClearInputBuffer(void)
     bufferIndex = 0;
 }
 
+// Set while a command prints a long list: it then goes out in full buffers instead of a few characters at a time
+static bool cliHoldOutput = false;
+
 static void cliWriterFlushInternal(bufWriter_t *writer)
 {
-    if (writer) {
+    if (writer && !cliHoldOutput) {
         bufWriterFlush(writer);
     }
 }
@@ -5183,6 +5186,7 @@ RAM_CODE STATIC_UNIT_TESTED void cliGet(const char *cmdName, char *cmdline)
 
     backupAndResetConfigs();
 
+    cliHoldOutput = true;
     for (uint32_t i = 0; i < valueTableEntryCount; i++) {
         if (strcasestr(valueTable[i].name, cmdline)) {
             val = &valueTable[i];
@@ -5215,6 +5219,7 @@ RAM_CODE STATIC_UNIT_TESTED void cliGet(const char *cmdName, char *cmdline)
             matchedCommands++;
         }
     }
+    cliHoldOutput = false;
 
     restoreConfigs(0);
 
@@ -8235,12 +8240,16 @@ static void printConfig(const char *cmdName, char *cmdline, bool doDiff)
 
 RAM_CODE static void cliDump(const char *cmdName, char *cmdline)
 {
+    cliHoldOutput = true;
     printConfig(cmdName, cmdline, false);
+    cliHoldOutput = false;
 }
 
 RAM_CODE static void cliDiff(const char *cmdName, char *cmdline)
 {
+    cliHoldOutput = true;
     printConfig(cmdName, cmdline, true);
+    cliHoldOutput = false;
 }
 
 #if defined(USE_USB_MSC)
@@ -8492,6 +8501,7 @@ RAM_CODE STATIC_UNIT_TESTED void cliHelp(const char *cmdName, char *cmdline)
 {
     bool anyMatches = false;
 
+    cliHoldOutput = true;
     for (uint32_t i = 0; i < ARRAYLEN(cmdTable); i++) {
         bool printEntry = false;
         if (isEmpty(cmdline)) {
@@ -8520,6 +8530,7 @@ RAM_CODE STATIC_UNIT_TESTED void cliHelp(const char *cmdName, char *cmdline)
             cliPrintLinefeed();
         }
     }
+    cliHoldOutput = false;
     if (!isEmpty(cmdline) && !anyMatches) {
         cliPrintErrorLinef(cmdName, "NO MATCHES FOR '%s'", cmdline);
     }
