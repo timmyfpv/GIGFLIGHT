@@ -286,6 +286,42 @@ static bool accNeedsCalibration(void)
 }
 #endif
 
+#define ESC_READY_AFTER_MS      1200
+#define ESC_READY_MAX_INVALID   1000 // 10 %
+
+// The grace time is there for the ESCs: one that has not seen a second of zero throttle when we arm does not
+// spin up with the others. AM32 answers from the moment it reads our signal, but not while it plays the tune
+// that says it is ready. So after answering for longer than that second without a gap, it is.
+static bool escsReadyEarly(void)
+{
+#if defined(PICO_BUILD) && defined(USE_DSHOT_TELEMETRY) && defined(USE_DSHOT_TELEMETRY_STATS)
+    static timeMs_t answeringSinceMs = 0;
+
+    // Somebody who changed the time means it
+    if (!(getArmingDisableFlags() & ARMING_DISABLED_BOOT_GRACE_TIME)
+        || systemConfig()->powerOnArmingGraceTime != POWER_ON_ARMING_GRACE_TIME_DEFAULT || !useDshotTelemetry) {
+        return false;
+    }
+
+    const timeMs_t now = millis();
+    bool answering = getMotorCount() > 0;
+    for (int i = 0; i < getMotorCount(); i++) {
+        answering = answering && isDshotMotorTelemetryActive(i)
+            && getDshotTelemetryMotorInvalidPercent(i) < ESC_READY_MAX_INVALID;
+    }
+
+    if (!answering) {
+        answeringSinceMs = 0;
+    } else if (!answeringSinceMs) {
+        answeringSinceMs = now;
+    }
+
+    return answeringSinceMs && cmpTimeMs(now, answeringSinceMs) >= ESC_READY_AFTER_MS;
+#else
+    return false;
+#endif
+}
+
 void updateArmingStatus(void)
 {
 
@@ -319,7 +355,7 @@ if (crashFlipModeActive) {
         // Check if the power-on arming grace time has elapsed
         bool graceTimeElapsed =
             (getArmingDisableFlags() & ARMING_DISABLED_BOOT_GRACE_TIME)
-            && (millis() >= systemConfig()->powerOnArmingGraceTime * 1000);
+            && (millis() >= systemConfig()->powerOnArmingGraceTime * 1000 || escsReadyEarly());
 
 #ifdef USE_DSHOT
         // With DSHOT, we also require DSHOT to be ready

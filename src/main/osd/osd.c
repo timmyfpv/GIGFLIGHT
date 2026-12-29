@@ -530,7 +530,8 @@ static void osdCompleteInitialization(void)
     }
 #endif
 
-    resumeRefreshAt = micros() + (4 * REFRESH_1S);
+    // Digital goggles have no picture yet at this point, so there the logo would only hold up the OSD
+    resumeRefreshAt = micros() + (osdDisplayPortDeviceType == OSD_DISPLAYPORT_DEVICE_MSP ? REFRESH_1S / 2 : 4 * REFRESH_1S);
 #ifdef USE_OSD_PROFILES
     setOsdProfile(osdConfig()->osdProfileIndex);
 #endif
@@ -539,6 +540,47 @@ static void osdCompleteInitialization(void)
     osdAnalyzeActiveElements();
 
     osdIsReady = true;
+}
+
+// Ensure that all OSD elements are on the canvas once number of row/columns is known
+static void osdFitElements(void)
+{
+    for (int i = 0; i < OSD_ITEM_COUNT; i++) {
+        uint16_t itemPos = osdElementConfig()->item_pos[i];
+        uint8_t elemPosX = OSD_X(itemPos);
+        uint8_t elemPosY = OSD_Y(itemPos);
+        uint16_t elemProfileType = itemPos & (OSD_PROFILE_MASK | OSD_TYPE_MASK);
+        bool pos_reset = false;
+
+        if (elemPosX >= osdDisplayPort->cols) {
+            elemPosX = osdDisplayPort->cols - 1;
+            pos_reset  = true;
+        }
+
+        if (elemPosY >= osdDisplayPort->rows) {
+            elemPosY = osdDisplayPort->rows - 1;
+            pos_reset  = true;
+        }
+
+        if (pos_reset) {
+            osdElementConfigMutable()->item_pos[i] = elemProfileType | OSD_POS(elemPosX, elemPosY);
+        }
+    }
+}
+
+// The video unit has said how large its picture is
+void osdSetCanvas(uint8_t cols, uint8_t rows)
+{
+    osdConfigMutable()->canvas_cols = cols;
+    osdConfigMutable()->canvas_rows = rows;
+
+    // Show it right away. It used to take a restart.
+    if (osdDisplayPort && osdDisplayPortDeviceType == OSD_DISPLAYPORT_DEVICE_MSP && cols && rows
+        && (osdDisplayPort->cols != cols || osdDisplayPort->rows != rows)) {
+        osdDisplayPort->cols = cols;
+        osdDisplayPort->rows = rows;
+        osdFitElements();
+    }
 }
 
 void osdInit(displayPort_t *osdDisplayPortToUse, osdDisplayPortDevice_e displayPortDeviceType)
@@ -563,28 +605,7 @@ void osdInit(displayPort_t *osdDisplayPortToUse, osdDisplayPortDevice_e displayP
             osdConfigMutable()->canvas_rows = osdDisplayPort->rows;
         }
 
-        // Ensure that all OSD elements are on the canvas once number of row/columns is known
-        for (int i = 0; i < OSD_ITEM_COUNT; i++) {
-            uint16_t itemPos = osdElementConfig()->item_pos[i];
-            uint8_t elemPosX = OSD_X(itemPos);
-            uint8_t elemPosY = OSD_Y(itemPos);
-            uint16_t elemProfileType = itemPos & (OSD_PROFILE_MASK | OSD_TYPE_MASK);
-            bool pos_reset = false;
-
-            if (elemPosX >= osdDisplayPort->cols) {
-                elemPosX = osdDisplayPort->cols - 1;
-                pos_reset  = true;
-            }
-
-            if (elemPosY >= osdDisplayPort->rows) {
-                elemPosY = osdDisplayPort->rows - 1;
-                pos_reset  = true;
-            }
-
-            if (pos_reset) {
-                osdElementConfigMutable()->item_pos[i] = elemProfileType | OSD_POS(elemPosX, elemPosY);
-            }
-        }
+        osdFitElements();
     }
 }
 

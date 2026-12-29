@@ -35,10 +35,12 @@
 #include "drivers/io.h"
 #include "drivers/rx/rx_spi.h"
 #include "drivers/rx/rx_nrf24l01.h"
+#include "drivers/rx/rx_sx1280.h"
 
 #include "fc/dispatch.h"
 
 #include "pg/rx_spi.h"
+#include "pg/rx_spi_expresslrs.h"
 
 #include "rx/rx_spi.h"
 #include "rx/cc2500_frsky_common.h"
@@ -53,6 +55,7 @@
 #include "rx/cc2500_sfhss.h"
 #include "rx/cyrf6936_spektrum.h"
 #include "rx/expresslrs.h"
+#include "rx/expresslrs_common.h"
 
 #ifdef USE_RX_SPI_MULTICORE
 #include <string.h>
@@ -375,6 +378,25 @@ static rxSpiInitResult_e rxSpiProtocolInit(const rxSpiConfig_t *rxSpiConfig, rxR
 static const rxSpiConfig_t *core1InitConfig;
 static rxRuntimeState_t *core1InitRuntimeState;
 static rxSpiInitResult_e core1InitResult;
+
+#if defined(USE_RX_EXPRESSLRS) && defined(USE_RX_SX1280)
+static void rxSpiCore1Reset(void)
+{
+    sx1280Reset(IOGetByTag(rxExpressLrsSpiConfig()->resetIoTag));
+}
+#endif
+
+// Returns at once. rxSpiInit() queues behind the reset on core 1.
+void rxSpiStartReset(void)
+{
+#if defined(USE_RX_EXPRESSLRS) && defined(USE_RX_SX1280)
+    const uint8_t domain = rxExpressLrsSpiConfig()->domain;
+    if (featureIsEnabled(FEATURE_RX_SPI) && rxSpiConfig()->rx_spi_protocol == RX_SPI_EXPRESSLRS
+        && rxExpressLrsSpiConfig()->resetIoTag && (domain == ISM2400 || domain == CE2400)) {
+        multicoreExecute(rxSpiCore1Reset);
+    }
+#endif
+}
 
 static void rxSpiCore1Init(void)
 {

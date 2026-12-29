@@ -189,6 +189,26 @@ bool sx1280HandleFromTick(void)
     return false;
 }
 
+static bool resetDone = false;
+
+// May be called ahead of sx1280Init(), which then does not wait for a reset again
+void sx1280Reset(IO_t resetPin)
+{
+    if (resetPin) {
+        IOInit(resetPin, OWNER_RX_SPI_EXPRESSLRS_RESET, 0);
+        IOConfigGPIO(resetPin, IOCFG_OUT_PP);
+    } else {
+        resetPin = IO_NONE;
+    }
+
+    IOLo(resetPin);
+    delay(50);
+    IOConfigGPIO(resetPin, IOCFG_IN_FLOATING); // leave floating, internal pullup on sx1280 side
+    delay(20);
+
+    resetDone = true;
+}
+
 bool sx1280Init(IO_t resetPin, IO_t busyPin)
 {
     if (!rxSpiExtiConfigured()) {
@@ -197,13 +217,6 @@ bool sx1280Init(IO_t resetPin, IO_t busyPin)
 
     rxSpiSetNormalSpeedMhz(SX1280_MAX_SPI_MHZ);
     rxSpiNormalSpeed();
-
-    if (resetPin) {
-        IOInit(resetPin, OWNER_RX_SPI_EXPRESSLRS_RESET, 0);
-        IOConfigGPIO(resetPin, IOCFG_OUT_PP);
-    } else {
-        resetPin = IO_NONE;
-    }
 
     if (busyPin) {
         IOInit(busyPin, OWNER_RX_SPI_EXPRESSLRS_BUSY, 0);
@@ -214,10 +227,10 @@ bool sx1280Init(IO_t resetPin, IO_t busyPin)
 
     busy = busyPin;
 
-    IOLo(resetPin);
-    delay(50);
-    IOConfigGPIO(resetPin, IOCFG_IN_FLOATING); // leave floating, internal pullup on sx1280 side
-    delay(20);
+    if (!resetDone) {
+        sx1280Reset(resetPin);
+    }
+    resetDone = false; // the next init needs a reset of its own
 
     uint16_t firmwareRev = (((sx1280ReadRegister(SX1280_REG_FIRMWARE_VERSION_MSB)) << 8) | (sx1280ReadRegister(SX1280_REG_FIRMWARE_VERSION_MSB + 1)));
     if ((firmwareRev == 0) || (firmwareRev == 65535)) {

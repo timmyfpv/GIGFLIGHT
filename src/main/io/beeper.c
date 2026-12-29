@@ -176,6 +176,14 @@ static const uint8_t beep_2shortBeeps[] = {
 static const uint8_t beep_2longerBeeps[] = {
     20, 15, 35, 5, BEEPER_COMMAND_STOP
 };
+#ifdef PICO_BUILD
+// Power is on. Elsewhere fc/init.c does this itself, and waits for it.
+static const uint8_t beep_systemInit[] = {
+    3, 3, 3, 3, 3, 3, 3, 3, BEEPER_COMMAND_STOP
+};
+#else
+#define beep_systemInit NULL
+#endif
 // 3 beeps
 static const uint8_t beep_gyroCalibrated[] = {
     20, 10, 20, 10, 20, 10, BEEPER_COMMAND_STOP
@@ -240,7 +248,7 @@ static const beeperTableEntry_t beeperTable[] = {
     { BEEPER_ENTRY(BEEPER_MULTI_BEEPS,           14, beep_multiBeeps,      "MULTI_BEEPS") }, // FIXME This entry must not be called directly.
     { BEEPER_ENTRY(BEEPER_DISARM_REPEAT,         15, beep_disarmRepeatBeep,"DISARM_REPEAT") },
     { BEEPER_ENTRY(BEEPER_ARMED,                 16, beep_armedBeep,       "ARMED") },
-    { BEEPER_ENTRY(BEEPER_SYSTEM_INIT,           17, NULL,                 "SYSTEM_INIT") },
+    { BEEPER_ENTRY(BEEPER_SYSTEM_INIT,           17, beep_systemInit,      "SYSTEM_INIT") },
     { BEEPER_ENTRY(BEEPER_USB,                   18, NULL,                 "ON_USB") },
     { BEEPER_ENTRY(BEEPER_BLACKBOX_ERASE,        19, beep_2shortBeeps,     "BLACKBOX_ERASE") },
     { BEEPER_ENTRY(BEEPER_CRASHFLIP_MODE,        20, beep_2longerBeeps,    "CRASHFLIP") },

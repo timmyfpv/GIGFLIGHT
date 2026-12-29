@@ -30,6 +30,8 @@ typedef enum {
     CONFIGURATION_STATE_CONFIGURED,
 } configurationState_e;
 
+#define POWER_ON_ARMING_GRACE_TIME_DEFAULT 5
+
 typedef struct systemConfig_s {
     uint8_t pidProfileIndex;
     uint8_t activeRateProfile;
@@ -37,7 +39,7 @@ typedef struct systemConfig_s {
     uint8_t task_statistics;
     uint8_t rateProfile6PosSwitch;
     uint8_t cpu_overclock;
-    uint8_t powerOnArmingGraceTime; // in seconds
+    uint8_t powerOnArmingGraceTime; // in seconds, at most: see escsReadyEarly()
     char boardIdentifier[sizeof(TARGET_BOARD_IDENTIFIER) + 1];
     uint8_t hseMhz;                 // Only used for F4 and G4 targets
     uint8_t configurationState;     // The state of the configuration (defaults / configured)

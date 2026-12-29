@@ -170,6 +170,7 @@
 #include "pg/vtx_io.h"
 
 #include "rx/rx.h"
+#include "rx/rx_spi.h"
 #include "rx/spektrum.h"
 
 #include "scheduler/scheduler.h"
@@ -714,6 +715,11 @@ void initPhase3(void)
 
     initBoardAlignment(boardAlignment());
 
+#if defined(PICO_BUILD) && defined(USE_RX_SPI_MULTICORE)
+    // The radio's reset takes 70 ms. Core 1 does it while the gyro starts below.
+    rxSpiStartReset();
+#endif
+
     if (!sensorsAutodetect()) {
         // if gyro was not detected due to whatever reason, notify and don't arm.
         if (isSystemConfigured()) {
@@ -772,14 +778,11 @@ void initPhase3(void)
     LED0_OFF;
     LED2_OFF;
 
-    int startupBlinks = 10;
 #ifdef PICO_BUILD
-    if (isMPUSoftReset()) {
-        // Half a second of blinking is for plugging in the battery, not for every save
-        startupBlinks = 2;
-    }
-#endif
-    for (int i = 0; i < startupBlinks; i++) {
+    // The start-up beeps sound while the rest starts, instead of holding it up for half a second
+    beeper(BEEPER_SYSTEM_INIT);
+#else
+    for (int i = 0; i < 10; i++) {
         LED1_TOGGLE;
         LED0_TOGGLE;
 #if defined(USE_BEEPER)
@@ -797,6 +800,7 @@ void initPhase3(void)
         delay(50);
 #endif
     }
+#endif // PICO_BUILD
 
     LED0_OFF;
     LED1_OFF;

@@ -4892,8 +4892,9 @@ RAM_CODE static mspResult_e mspCommonProcessInCommand(mspDescriptor_t srcDesc, i
         if (ARMING_FLAG(ARMED)) {
             return MSP_RESULT_ERROR;
         } else {
-            osdConfigMutable()->canvas_cols = sbufReadU8(src);
-            osdConfigMutable()->canvas_rows = sbufReadU8(src);
+            const uint8_t canvasCols = sbufReadU8(src);
+            const uint8_t canvasRows = sbufReadU8(src);
+            osdSetCanvas(canvasCols, canvasRows);
 
             if ((vcdProfile()->video_system != VIDEO_SYSTEM_HD) ||
                 (osdConfig()->displayPortDevice != OSD_DISPLAYPORT_DEVICE_MSP)) {

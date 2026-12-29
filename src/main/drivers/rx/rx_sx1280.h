@@ -326,6 +326,7 @@ typedef enum {
     SX1280_RADIO_TICK_SIZE_4000_US = 0x03,
 } sx1280TickSizes_e;
 
+void sx1280Reset(IO_t resetPin);
 bool sx1280Init(IO_t resetPin, IO_t busyPin);
 void sx1280ISR(void);
 bool sx1280HandleFromTick(void);
