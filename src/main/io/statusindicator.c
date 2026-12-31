@@ -27,8 +27,13 @@
 #include "drivers/time.h"
 
 #ifdef USE_STATUS_LED_WS2812
+#include "drivers/light_ws2812_status.h"
 #include "fc/runtime_config.h"
 #include "rx/rx.h"
+#ifdef USE_RX_EXPRESSLRS
+#include "rx/rx_spi.h"
+#include "rx/expresslrs.h"
+#endif
 #endif
 
 #include "statusindicator.h"
@@ -47,19 +52,36 @@
 #ifndef STATUS_LED_WS2812_RX_LOST
 #define STATUS_LED_WS2812_RX_LOST   0x000040    // blue
 #endif
+#ifndef STATUS_LED_WS2812_BIND
+#define STATUS_LED_WS2812_BIND      0x300040    // purple
+#endif
 
 // LED0 is on when armed and flashes while arming is disabled (and during init).
 // When it is off, the pixel shows the receiver link instead of going dark:
 //   solid red          armed
 //   solid green        disarmed, link up, ready to arm
 //   amber/green flash  arming disabled, link up
-//   amber/blue flash   arming disabled, no link (or binding)
+//   amber/blue flash   arming disabled, no link
+//   purple, two short blinks and a pause   bind mode, whatever else is wrong
 uint32_t statusLedWs2812Colour(bool on)
 {
     if (on) {
         return ARMING_FLAG(ARMED) ? STATUS_LED_WS2812_ARMED : STATUS_LED_WS2812_WARNING;
     }
     return isRxReceivingSignal() ? STATUS_LED_WS2812_RX_OK : STATUS_LED_WS2812_RX_LOST;
+}
+#endif
+
+#if defined(USE_STATUS_LED_WS2812) && defined(USE_RX_EXPRESSLRS)
+// The same blinks as on an ExpressLRS receiver
+static bool showBindMode(void)
+{
+    if (ARMING_FLAG(ARMED) || !expressLrsIsBinding()) {
+        return false;
+    }
+    const uint32_t step = (millis() / 150) % 8;
+    ws2812StatusLedWrite(step == 0 || step == 2 ? STATUS_LED_WS2812_BIND : 0);
+    return true;
 }
 #endif
 
@@ -114,6 +136,12 @@ void warningLedRefresh(void)
 
 void warningLedUpdate(void)
 {
+#if defined(USE_STATUS_LED_WS2812) && defined(USE_RX_EXPRESSLRS)
+    if (showBindMode()) {
+        return;
+    }
+#endif
+
     uint32_t now = micros();
 
     if ((int32_t)(now - warningLedTimer) < 0) {

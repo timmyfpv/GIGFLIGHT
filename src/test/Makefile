@@ -482,6 +482,14 @@ sensor_gyro_unittest_SRC := \
 		$(USER_DIR)/pg/pg.c \
 		$(USER_DIR)/pg/gyrodev.c
 
+statusindicator_unittest_SRC := \
+		$(USER_DIR)/io/statusindicator.c
+
+statusindicator_unittest_DEFINES := \
+		USE_STATUS_LED_WS2812= \
+		USE_RX_SPI= \
+		USE_RX_EXPRESSLRS=
+
 gyro_stream_unittest_SRC := \
 		$(USER_DIR)/sensors/gyro_stream.c \
 		$(USER_DIR)/common/streambuf.c
