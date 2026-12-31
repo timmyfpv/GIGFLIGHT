@@ -818,6 +818,10 @@ extern "C" {
     }
     bool rxSpiExtiConfigured(void) { return true; }
 
+    rxSpiConfig_t rxSpiConfig_System;
+    void rxSpiEnableExti(void) {}
+    void sx1280SelfTest(sx1280SelfTest_t *, IO_t , IO_t ) {}
+
     bool sx1280IsBusy(void) { return false; }
     void sx1280Config(const uint8_t /* bw */, const uint8_t /* sfbt */, const uint8_t /* cr */,
         const uint32_t /* freq */, const uint8_t /* preambleLength */, const bool /* iqInverted */,

@@ -361,3 +361,25 @@ void sx1280ReceiveData(uint8_t *data, const uint8_t length);
 void sx1280StartReceiving(void);
 
 void sx1280GetLastPacketStats(int8_t *rssi, int8_t *snr);
+
+#define SX1280_SELF_TEST_TRANSFERS 100
+
+// What sx1280SelfTest() finds out about the chip and each of its wires. Needs no transmitter
+typedef struct sx1280SelfTest_s {
+    uint16_t firmware;      // as read from the chip, 0x0000 and 0xFFFF mean that nothing answers
+    uint8_t spiErrors;      // of SX1280_SELF_TEST_TRANSFERS patterns written and read back
+    bool resetWorks;        // a reset pulse put a register back to its default
+    bool busyHigh;          // BUSY was seen high
+    bool busyLow;           // and low
+    bool oscillator;        // runs on the external oscillator
+    bool receiving;         // stays in receive mode
+    bool irqRaised;         // the chip says that it raised its interrupt
+    bool dio1High;          // the interrupt pin went high with it
+    bool dio1Low;           // and is low without one
+    bool interrupt;         // the processor took the interrupt
+    int16_t rssiMin;        // dBm over the whole band, 0 when not measured
+    int16_t rssiMax;
+} sx1280SelfTest_t;
+
+// Leaves the chip in standby. It needs sx1280Init() and sx1280Config() afterwards
+void sx1280SelfTest(sx1280SelfTest_t *result, IO_t resetPin, IO_t dio1Pin);

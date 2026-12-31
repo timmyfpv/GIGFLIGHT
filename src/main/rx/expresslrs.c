@@ -1026,6 +1026,8 @@ static inline void configureReceiverForSX127x(void)
 }
 #endif
 
+static bool radioReady = false;
+
 static bool hasUid(void)
 {
     for (unsigned i = 0; i < sizeof(rxExpressLrsSpiConfig()->UID); i++) {
@@ -1122,6 +1124,8 @@ bool expressLrsSpiInit(const struct rxSpiConfig_s *rxConfig, struct rxRuntimeSta
 
     // Timer IRQs must only be enabled after the receiver is configured otherwise race conditions occur.
     expressLrsTimerEnableIRQs(&elrsTimerHw);
+
+    radioReady = true;
 
     return true;
 }
@@ -1421,6 +1425,23 @@ void expressLrsStop(void)
         lostConnection();
     }
 }
+
+#ifdef USE_RX_SX1280
+void expressLrsRadioTest(sx1280SelfTest_t *result)
+{
+    if (radioReady) {
+        expressLrsTimerStop();
+    }
+
+    sx1280SelfTest(result, receiver.resetPin, IOGetByTag(rxSpiConfig()->extiIoTag));
+
+    // A chip that did not answer at startup needs a restart, there is no receiver to go back to
+    if (radioReady && receiver.init(receiver.resetPin, receiver.busyPin)) {
+        initializeReceiver();
+        rxSpiEnableExti();
+    }
+}
+#endif
 
 void expressLrsISR(bool runAlways)
 {

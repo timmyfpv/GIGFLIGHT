@@ -57,10 +57,11 @@
 #include "rx/expresslrs.h"
 #include "rx/expresslrs_common.h"
 
+#include "drivers/bus_spi.h"
+
 #ifdef USE_RX_SPI_MULTICORE
 #include <string.h>
 
-#include "drivers/bus_spi.h"
 #include "platform/multicore.h"
 #endif
 
@@ -450,5 +451,32 @@ void rxSpiStop(void)
     protocolStop();
 #endif
 }
+
+#if defined(USE_RX_EXPRESSLRS) && defined(USE_RX_SX1280)
+static sx1280SelfTest_t *radioTestResult;
+
+static void rxSpiRunRadioTest(void)
+{
+    expressLrsRadioTest(radioTestResult);
+}
+
+bool rxSpiRadioTest(sx1280SelfTest_t *result)
+{
+    const uint8_t domain = rxExpressLrsSpiConfig()->domain;
+    if (!featureIsEnabled(FEATURE_RX_SPI) || rxSpiConfig()->rx_spi_protocol != RX_SPI_EXPRESSLRS
+        || (domain != ISM2400 && domain != CE2400) || !rxSpiExtiConfigured() || !rxSpiGetDevice()->bus) {
+        return false;
+    }
+
+    radioTestResult = result;
+#ifdef USE_RX_SPI_MULTICORE
+    // The radio belongs to core 1
+    multicoreExecuteBlocking(rxSpiRunRadioTest);
+#else
+    rxSpiRunRadioTest();
+#endif
+    return true;
+}
+#endif
 
 #endif

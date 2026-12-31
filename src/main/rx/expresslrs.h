@@ -45,6 +45,11 @@ volatile uint8_t *expressLrsGetTelemetryBuffer(void);
 volatile uint8_t *expressLrsGetPayloadBuffer(void);
 void expressLrsHandleTelemetryUpdate(void);
 void expressLrsStop(void);
+#ifdef USE_RX_SX1280
+struct sx1280SelfTest_s;
+// On the core that runs the receiver. The link is lost and comes back by itself
+void expressLrsRadioTest(struct sx1280SelfTest_s *result);
+#endif
 bool expressLrsIsBinding(void);
 
 // What the receiver hears in bind mode, to find out why a radio does not bind

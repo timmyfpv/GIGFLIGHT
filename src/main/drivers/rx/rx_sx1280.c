@@ -35,6 +35,9 @@
 #include "build/atomic.h"
 #include "build/debug.h"
 
+#include "common/maths.h"
+#include "common/utils.h"
+
 #include "drivers/bus_spi.h"
 #include "drivers/io.h"
 #include "drivers/nvic.h"
@@ -1019,4 +1022,149 @@ static void sx1280StartTransmittingDMA(extiCallbackRec_t *cb)
 
     spiSequence(dev, segments);
 }
+// The upper three bits of the status
+#define SX1280_STATUS_STDBY_XOSC 3
+#define SX1280_STATUS_RX         5
+
+#define SX1280_SELF_TEST_IRQ_WAIT_US  30000
+#define SX1280_SELF_TEST_RSSI_US     600000
+
+static uint8_t sx1280GetCircuitMode(void)
+{
+    return sx1280GetStatus() >> 5;
+}
+
+static uint32_t sx1280SelfTestFreq(const uint32_t mhz)
+{
+    return (uint32_t)(mhz * 1000000.0 / SX1280_FREQ_STEP);
+}
+
+static void sx1280SelfTestSampleBusy(sx1280SelfTest_t *result, const uint32_t durationUs)
+{
+    const uint32_t startTime = micros();
+    do {
+        if (IORead(busy)) {
+            result->busyHigh = true;
+        } else {
+            result->busyLow = true;
+        }
+    } while ((micros() - startTime) < durationUs);
+}
+
+// Listening for 5 ms without a packet makes the chip raise its interrupt
+static void sx1280SelfTestListen(void)
+{
+    const uint8_t timeout[3] = { 0x02, 0, 5 }; // in steps of 1 ms
+    sx1280WriteCommandBurst(SX1280_RADIO_SET_RX, timeout, sizeof(timeout));
+}
+
+void sx1280SelfTest(sx1280SelfTest_t *result, IO_t resetPin, IO_t dio1Pin)
+{
+    static const uint8_t patterns[][4] = { { 0x55, 0xAA, 0x0F, 0xF0 }, { 0xAA, 0x55, 0xFF, 0x00 } };
+    uint8_t data[4];
+
+    memset(result, 0, sizeof(*result));
+
+    // Nothing else may talk to the chip from here on
+    EXTIDisable(dio1Pin);
+    sx1280ClearBusyFn();
+    sx1280MarkFree();
+
+    sx1280SetMode(SX1280_MODE_STDBY_RC);
+
+    // SPI
+    sx1280ReadRegisterBurst(SX1280_REG_FIRMWARE_VERSION_MSB, data, 2);
+    result->firmware = (data[0] << 8) | data[1];
+
+    for (unsigned i = 0; i < SX1280_SELF_TEST_TRANSFERS; i++) {
+        const uint8_t *pattern = patterns[i % ARRAYLEN(patterns)];
+        sx1280WriteRegisterBurst(SX1280_REG_FLRC_SYNC_WORD, pattern, sizeof(data));
+        sx1280ReadRegisterBurst(SX1280_REG_FLRC_SYNC_WORD, data, sizeof(data));
+        if (memcmp(data, pattern, sizeof(data))) {
+            result->spiErrors++;
+        }
+    }
+
+    // Reset, which has to undo the last pattern
+    IOConfigGPIO(resetPin, IOCFG_OUT_PP);
+    IOLo(resetPin);
+    sx1280SelfTestSampleBusy(result, 10000);
+    IOConfigGPIO(resetPin, IOCFG_IN_FLOATING);
+    sx1280SelfTestSampleBusy(result, 30000);
+
+    sx1280ReadRegisterBurst(SX1280_REG_FLRC_SYNC_WORD, data, sizeof(data));
+    result->resetWorks = result->spiErrors == 0
+        && memcmp(data, patterns[(SX1280_SELF_TEST_TRANSFERS - 1) % ARRAYLEN(patterns)], sizeof(data));
+
+    // Changing mode keeps the chip busy for a moment
+    for (unsigned i = 0; i < 20; i++) {
+        sx1280SetMode((i & 1) ? SX1280_MODE_STDBY_RC : SX1280_MODE_FS);
+        sx1280SelfTestSampleBusy(result, 200);
+    }
+
+    // Oscillator
+    sx1280SetMode(SX1280_MODE_STDBY_XOSC);
+    delay(2);
+    result->oscillator = sx1280GetCircuitMode() == SX1280_STATUS_STDBY_XOSC;
+
+    // Interrupt line
+    sx1280Config(SX1280_LORA_BW_0800, SX1280_LORA_SF5, SX1280_LORA_CR_4_6, sx1280SelfTestFreq(2440), 12, false, 0, 0, false);
+    sx1280SetDioIrqParams(SX1280_IRQ_RX_TX_TIMEOUT, SX1280_IRQ_RX_TX_TIMEOUT, SX1280_IRQ_RADIO_NONE, SX1280_IRQ_RADIO_NONE);
+    IOConfigGPIO(dio1Pin, IOCFG_IPD);
+
+    for (unsigned i = 0; i < 3 && !result->irqRaised; i++) {
+        sx1280SetMode(SX1280_MODE_STDBY_RC);
+        sx1280ClearIrqStatus(SX1280_IRQ_RADIO_ALL);
+        delay(1);
+        result->dio1Low = !IORead(dio1Pin);
+
+        sx1280SelfTestListen();
+        delay(SX1280_SELF_TEST_IRQ_WAIT_US / 1000);
+        result->dio1High = IORead(dio1Pin);
+
+        sx1280ReadCommandBurst(SX1280_RADIO_GET_IRQSTATUS, data, 2);
+        result->irqRaised = ((data[0] << 8) | data[1]) & SX1280_IRQ_RX_TX_TIMEOUT;
+    }
+
+    sx1280SetMode(SX1280_MODE_STDBY_RC);
+    sx1280ClearIrqStatus(SX1280_IRQ_RADIO_ALL);
+    delay(1);
+
+    // The same through the interrupt that packets use
+    if (result->irqRaised && result->dio1High && result->dio1Low) {
+        rxSpiResetExti();
+        rxSpiEnableExti();
+        sx1280SelfTestListen();
+        delay(SX1280_SELF_TEST_IRQ_WAIT_US / 1000);
+        result->interrupt = rxSpiPollExti();
+        EXTIDisable(dio1Pin);
+        sx1280ClearBusyFn();
+        sx1280MarkFree();
+    }
+
+    // Receiver
+    sx1280SetDioIrqParams(SX1280_IRQ_RADIO_NONE, SX1280_IRQ_RADIO_NONE, SX1280_IRQ_RADIO_NONE, SX1280_IRQ_RADIO_NONE);
+    sx1280SetMode(SX1280_MODE_STDBY_RC);
+    sx1280SetMode(SX1280_MODE_RX);
+    delay(2);
+    result->receiving = sx1280GetCircuitMode() == SX1280_STATUS_RX;
+
+    if (result->receiving) {
+        // A transmitter hops, so go over the band again and again to meet it
+        const uint32_t startTime = micros();
+        for (unsigned i = 0; (micros() - startTime) < SX1280_SELF_TEST_RSSI_US; i++) {
+            sx1280SetMode(SX1280_MODE_STDBY_RC);
+            sx1280SetFrequencyReg(sx1280SelfTestFreq(2401 + (i * 7) % 79));
+            sx1280SetMode(SX1280_MODE_RX);
+            delayMicroseconds(500);
+            sx1280ReadCommandBurst(SX1280_RADIO_GET_RSSIINST, data, 1);
+            const int16_t rssi = -(data[0] / 2);
+            result->rssiMin = i ? MIN(result->rssiMin, rssi) : rssi;
+            result->rssiMax = i ? MAX(result->rssiMax, rssi) : rssi;
+        }
+    }
+
+    sx1280SetMode(SX1280_MODE_STDBY_RC);
+}
+
 #endif /* USE_RX_SX1280 */

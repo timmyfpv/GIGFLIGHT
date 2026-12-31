@@ -97,3 +97,8 @@ typedef struct {
 bool rxSpiInit(const rxSpiConfig_t *rxSpiConfig, rxRuntimeState_t *rxRuntimeState);
 void rxSpiStop(void);
 void rxSpiStartReset(void);
+#if defined(USE_RX_EXPRESSLRS) && defined(USE_RX_SX1280)
+struct sx1280SelfTest_s;
+// False when the ExpressLRS receiver is not in use. Takes about a second
+bool rxSpiRadioTest(struct sx1280SelfTest_s *result);
+#endif

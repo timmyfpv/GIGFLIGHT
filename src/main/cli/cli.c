@@ -82,6 +82,7 @@ bool cliMode = false;
 #include "drivers/motor.h"
 #include "drivers/rangefinder/rangefinder_hcsr04.h"
 #include "drivers/resource.h"
+#include "drivers/rx/rx_sx1280.h"
 #include "drivers/sdcard.h"
 #include "drivers/sensor.h"
 #include "drivers/serial.h"
@@ -4236,6 +4237,73 @@ RAM_CODE static void cliExpressLrsBindPhrase(const char *cmdName, char *cmdline)
 }
 #endif
 
+#if defined(USE_RX_EXPRESSLRS) && defined(USE_RX_SX1280)
+static const char *okOrFail(bool ok)
+{
+    return ok ? "OK" : "FAIL";
+}
+
+RAM_CODE static void cliExpressLrsTest(const char *cmdName, char *cmdline)
+{
+    UNUSED(cmdline);
+
+    sx1280SelfTest_t test;
+
+    if (ARMING_FLAG(ARMED)) {
+        cliPrintErrorLinef(cmdName, "Not while armed.");
+        return;
+    }
+    if (!rxSpiRadioTest(&test)) {
+        cliPrintErrorLinef(cmdName, "The 2.4 GHz ExpressLRS receiver is off or has no pins.");
+        return;
+    }
+
+    const bool answers = test.firmware != 0 && test.firmware != 0xFFFF;
+    const bool spi = answers && !test.spiErrors;
+    const bool dio1 = test.dio1High && test.dio1Low;
+
+    cliPrintLinef("Chip answers:   %s (firmware 0x%04X)", okOrFail(answers), test.firmware);
+    cliPrintLinef("SPI wires:      %s (%d of %d transfers wrong)", okOrFail(spi), test.spiErrors, SX1280_SELF_TEST_TRANSFERS);
+    if (spi) {
+        cliPrintLinef("RESET wire:     %s", okOrFail(test.resetWorks));
+        cliPrintLinef("BUSY wire:      %s%s", okOrFail(test.busyHigh && test.busyLow),
+            !test.busyHigh ? " (always low)" : !test.busyLow ? " (always high)" : "");
+        cliPrintLinef("Oscillator:     %s", okOrFail(test.oscillator));
+        cliPrintLinef("Chip interrupt: %s", okOrFail(test.irqRaised));
+        if (test.irqRaised) {
+            cliPrintLinef("DIO1 wire:      %s%s", okOrFail(dio1),
+                !test.dio1High ? " (always low)" : !test.dio1Low ? " (always high)" : "");
+            if (dio1) {
+                cliPrintLinef("Processor:      %s", okOrFail(test.interrupt));
+            }
+        }
+        cliPrintLinef("Receive mode:   %s", okOrFail(test.receiving));
+        if (test.receiving) {
+            cliPrintLinef("Signal:         %d to %d dBm", test.rssiMin, test.rssiMax);
+        }
+    }
+
+    if (!answers) {
+        cliPrintLine("The SX1281 does not answer: check its power, NSS, CLK, MISO and MOSI.");
+    } else if (!spi) {
+        cliPrintLine("The SX1281 answers with errors: check NSS, CLK, MISO and MOSI.");
+    } else if (!test.oscillator) {
+        cliPrintLine("The SX1281 answers but its oscillator does not run: check the 52 MHz oscillator.");
+    } else if (!test.irqRaised || !test.receiving) {
+        cliPrintLine("The SX1281 answers but its radio part does not run.");
+    } else if (!dio1) {
+        cliPrintLine("The SX1281 works but cannot tell the processor about packets: check DIO1.");
+    } else if (!test.interrupt) {
+        cliPrintLine("The wires work but the processor misses the interrupt: a firmware fault.");
+    } else if (!test.resetWorks || !test.busyHigh || !test.busyLow) {
+        cliPrintLine("The SX1281 receives, but check the wire that failed.");
+    } else {
+        cliPrintLine("The SX1281 and its wires work. For the antenna, run this again with a radio on, close by:");
+        cliPrintLine("the second signal number should rise a lot.");
+    }
+}
+#endif
+
 // Letters in the order of the receiver's channels. A map stored by an older release can use channels
 // that have no place here: those show as '-', which the map command does not accept.
 static void formatMap(char *buf, const rxConfig_t *rxConfig)
@@ -8372,6 +8440,9 @@ const clicmd_t cmdTable[] = {
 #endif
 #if defined(USE_RX_EXPRESSLRS_BIND_PHRASE)
     CLI_COMMAND_DEF("elrs_bindphrase", "set ExpressLRS UID from a bind phrase", "[phrase]", cliExpressLrsBindPhrase),
+#endif
+#if defined(USE_RX_EXPRESSLRS) && defined(USE_RX_SX1280)
+    CLI_COMMAND_DEF("elrs_test", "test the SX1280/SX1281 radio chip and its wires", NULL, cliExpressLrsTest),
 #endif
     CLI_COMMAND_DEF("env", "show environment (version + status as NAME=VALUE)", "[prefix]", cliEnv),
 #ifdef USE_ESCSERIAL

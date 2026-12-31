@@ -771,6 +771,17 @@ rx_spi_expresslrs_v4_unittest_DEFINES := \
 		USE_RX_SX127X= \
 		USE_ELRSV4= \
 
+rx_sx1280_unittest_SRC := \
+		$(USER_DIR)/drivers/rx/rx_sx1280.c \
+		$(USER_DIR)/build/atomic.c \
+
+rx_sx1280_unittest_DEFINES := \
+		USE_RX_SPI= \
+		STATIC_DMA_DATA_AUTO=static \
+		__NOP=micros \
+		USE_RX_EXPRESSLRS= \
+		USE_RX_SX1280= \
+
 rx_spi_expresslrs_telemetry_unittest_SRC := \
 		$(USER_DIR)/rx/crsf.c \
 		$(USER_DIR)/telemetry/crsf.c \
