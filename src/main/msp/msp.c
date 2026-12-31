@@ -733,6 +733,13 @@ RAM_CODE static bool mspCommonProcessOutCommand(mspDescriptor_t srcDesc, int16_t
         sbufWriteU8(dst, boardSetup()->checked);
 #ifdef USE_RX_EXPRESSLRS
         sbufWriteU8(dst, expressLrsIsBinding());
+        {
+            const expressLrsBindHeard_t heard = expressLrsBindHeard();
+            sbufWriteU16(dst, heard.packets);
+            sbufWriteU16(dst, heard.valid);
+            sbufWriteU8(dst, heard.rssi);
+            sbufWriteU8(dst, heard.v3);
+        }
 #else
         sbufWriteU8(dst, 0);
 #endif

@@ -682,6 +682,54 @@ TEST(RxSpiExpressLrsUnitTest, TestBindButtonWhileLinked)
     expectBound(NEW_UID);
 }
 
+#ifdef USE_ELRSV4
+TEST(RxSpiExpressLrsUnitTest, TestHearsWhoCalls)
+{
+    startReceiver(NO_UID);
+    simulatedMillis += 60000;
+    const uint16_t packets = expressLrsBindHeard().packets, valid = expressLrsBindHeard().valid;
+    EXPECT_FALSE(expressLrsBindHeard().v3);
+    EXPECT_EQ(0, expressLrsBindHeard().rssi);
+
+    // Listens on the binding channel most of the time, and one up for ExpressLRS 3
+    const uint32_t own = fhssGetInitialFreq(0);
+    int onOwn = 0, oneUp = 0;
+    for (int i = 0; i < 1300; i++) {
+        loopFor(10);
+        if (receiver.currentFreq == own) {
+            onOwn++;
+        } else {
+            EXPECT_EQ(own + FREQ_HZ_TO_REG_VAL_24(1000000), receiver.currentFreq);
+            oneUp++;
+        }
+    }
+    EXPECT_GT(oneUp, 300);
+    EXPECT_GT(onOwn, 2 * oneUp);
+
+    // Version 3: checksum from 0
+    uint8_t packet[8] = { ELRS_MSP_DATA_PACKET, 1, 9, 1, 2, 3, 4, 0 };
+    const uint16_t crc = calcCrc14(packet, 7, 0);
+    packet[0] |= (crc >> 8) << 2;
+    packet[7] = crc & 0xFF;
+    memcpy((uint8_t *)expressLrsGetRxBuffer(), packet, 8);
+    uint8_t payload[8];
+    processRFPacket(payload, 0);
+    EXPECT_TRUE(expressLrsIsBinding());
+    EXPECT_TRUE(expressLrsBindHeard().v3);
+    EXPECT_EQ(-60, expressLrsBindHeard().rssi);
+    EXPECT_EQ(packets + 1, expressLrsBindHeard().packets);
+    EXPECT_EQ(valid, expressLrsBindHeard().valid);
+    loopFor(11000);
+    EXPECT_FALSE(expressLrsBindHeard().v3);
+    EXPECT_EQ(0, expressLrsBindHeard().rssi);
+
+    receiveBindPacket(NEW_UID);
+    EXPECT_EQ(valid + 1, expressLrsBindHeard().valid);
+    expectBound(NEW_UID);
+    EXPECT_EQ(0, receiver.freqOffset);
+}
+#endif
+
 TEST(RxSpiExpressLrsUnitTest, TestBindGivesUp)
 {
     startReceiver(OLD_UID);
@@ -784,7 +832,7 @@ extern "C" {
     void sx1280SetFrequencyReg(const uint32_t ) {}
     void sx1280GetLastPacketStats(int8_t *rssi, int8_t *snr)
     {
-        *rssi = 0;
+        *rssi = -60;
         *snr = 0;
     }
     void sx1280AdjustFrequency(int32_t *, const uint32_t ) {}

@@ -452,6 +452,8 @@ void sx1280Config(const uint8_t bw, const uint8_t sfbt, const uint8_t cr,
     const uint32_t flrcSyncWord, const uint16_t flrcCrcSeed, const bool isFlrc)
 {
     sx1280SetMode(SX1280_MODE_STDBY_RC);
+    // A packet nobody fetched keeps the interrupt line up, and then the next one goes unnoticed
+    sx1280ClearIrqStatus(SX1280_IRQ_RADIO_ALL);
 
     sx1280PacketMode = (isFlrc) ? SX1280_PACKET_TYPE_FLRC : SX1280_PACKET_TYPE_LORA;
     sx1280WriteCommand(SX1280_RADIO_SET_PACKETTYPE, sx1280PacketMode);

@@ -559,11 +559,19 @@ void expressLrsOnTimerTockISR(void)
 static uint16_t lostConnectionCounter = 0;
 
 #define ELRS_BIND_TIMEOUT_MS 60000
-#define ELRS_BIND_LISTEN_MS  2000
+// A transmitter calls for about a second. ExpressLRS 3 does so one channel up, and only to be told apart
+#define ELRS_BIND_LISTEN_MS  900
+#define ELRS_BIND_V3_MS      400
+#define ELRS_BIND_RECENT_MS  10000
 #define ELRS_UNBOUND_MS      1000
 static uint32_t bindStartedAtMs;
 static uint32_t bindListenedAtMs;
 static uint32_t uidSeenAtMs;
+static bool bindListenV3;
+static uint16_t bindListenValid;
+static volatile expressLrsBindHeard_t bindHeard;
+static volatile uint32_t bindV3AtMs;
+static volatile uint32_t bindRssiAtMs;
 
 static void lostConnection(void)
 {
@@ -841,6 +849,33 @@ static bool validatePacketCrcStd(volatile elrsOtaPacket_t * const otaPktPtr)
     return inCRC == calculatedCRC;
 }
 
+// Called with every packet in bind mode, before its checksum is checked
+static void noteBindPacket(volatile elrsOtaPacket_t * const otaPktPtr)
+{
+    const uint32_t now = millis();
+    int8_t rssi, snr;
+    receiver.getRfLinkInfo(&rssi, &snr);
+    if (!bindHeard.rssi || rssi > bindHeard.rssi || (now - bindRssiAtMs) > ELRS_BIND_RECENT_MS) {
+        bindHeard.rssi = rssi;
+        bindRssiAtMs = now;
+    }
+    bindHeard.packets++;
+
+#ifdef USE_ELRSV4
+    if (otaPktPtr->type == ELRS_MSP_DATA_PACKET && otaPktPtr->msp_ul.packageIndex == 1 && otaPktPtr->msp_ul.payload[0] == ELRS_MSP_BIND) {
+        elrsOtaPacket_t packet;
+        memcpy(&packet, (uint8_t *)otaPktPtr, sizeof(packet));
+        packet.crcHigh = 0;
+        if (calcCrc14((uint8_t *)&packet, 7, 0) == ((uint16_t)otaPktPtr->crcHigh << 8) + otaPktPtr->crcLow) {
+            bindHeard.v3 = true;
+            bindV3AtMs = now;
+        }
+    }
+#else
+    UNUSED(otaPktPtr);
+#endif
+}
+
 // Returns RX_SPI_RECEIVED_DATA only for new stick data. Any other packet keeps the link going, but must
 // not make the last sticks look new: the failsafe goes by the age of the stick data.
 rx_spi_received_e processRFPacket(volatile uint8_t *payload, uint32_t timeStampUs)
@@ -848,8 +883,16 @@ rx_spi_received_e processRFPacket(volatile uint8_t *payload, uint32_t timeStampU
     rx_spi_received_e result = RX_SPI_RECEIVED_NONE;
     volatile elrsOtaPacket_t * const otaPktPtr = (elrsOtaPacket_t * const) dmaBuffer;
 
+    if (receiver.inBindingMode) {
+        noteBindPacket(otaPktPtr);
+    }
+
     if (!validatePacketCrcStd(otaPktPtr)) {
         return RX_SPI_RECEIVED_NONE;
+    }
+
+    if (receiver.inBindingMode) {
+        bindHeard.valid++;
     }
     const uint32_t PACKET_HANDLING_TO_TOCK_ISR_DELAY_US = 250;
     phaseLockEprEvent(EPR_EXTERNAL, timeStampUs + PACKET_HANDLING_TO_TOCK_ISR_DELAY_US);
@@ -1216,9 +1259,12 @@ void expressLrsSetRcDataFromPayload(uint16_t *rcData, const uint8_t *payload)
     }
 }
 
-static void listenForBind(const uint32_t timeStampMs)
+static void listenForBind(const uint32_t timeStampMs, const bool v3)
 {
     bindListenedAtMs = timeStampMs;
+    bindListenV3 = v3;
+    bindListenValid = bindHeard.valid;
+    receiver.freqOffset = v3 ? -(int32_t)fhssGetChannelStep() : 0;
     setRfLinkRate(bindingRateIndex);
     receiver.startReceiving();
 }
@@ -1236,7 +1282,7 @@ static void enterBindingMode(const uint32_t timeStampMs)
     OtaUpdateCrcInitFromUid();
 
     bindStartedAtMs = timeStampMs;
-    listenForBind(timeStampMs);
+    listenForBind(timeStampMs, false);
 }
 
 static void leaveBindingMode(void)
@@ -1264,16 +1310,33 @@ static void handleBindingMode(const uint32_t timeStampMs)
         }
     } else if (hasUid() && (timeStampMs - bindStartedAtMs) > ELRS_BIND_TIMEOUT_MS) {
         leaveBindingMode();
-    } else if (receiver.started && (timeStampMs - bindListenedAtMs) > ELRS_BIND_LISTEN_MS) {
+    } else if (receiver.started && (timeStampMs - bindListenedAtMs) > (bindListenV3 ? ELRS_BIND_V3_MS : ELRS_BIND_LISTEN_MS)) {
         // The timer that frees a stuck radio transfer does not run in this mode
         receiver.rxHandleFromTick();
-        listenForBind(timeStampMs);
+#ifdef USE_ELRSV4
+        // Stay when somebody is calling here
+        listenForBind(timeStampMs, !bindListenV3 && bindHeard.valid == bindListenValid);
+#else
+        listenForBind(timeStampMs, false);
+#endif
     }
 }
 
 bool expressLrsIsBinding(void)
 {
     return receiver.inBindingMode;
+}
+
+expressLrsBindHeard_t expressLrsBindHeard(void)
+{
+    const uint32_t now = millis();
+    expressLrsBindHeard_t heard = {
+        .packets = bindHeard.packets,
+        .valid = bindHeard.valid,
+        .rssi = (now - bindRssiAtMs) > ELRS_BIND_RECENT_MS ? 0 : bindHeard.rssi,
+        .v3 = bindHeard.v3 && (now - bindV3AtMs) <= ELRS_BIND_RECENT_MS,
+    };
+    return heard;
 }
 
 void expressLrsDoTelem(void)

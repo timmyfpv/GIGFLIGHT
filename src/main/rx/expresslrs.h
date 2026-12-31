@@ -46,6 +46,15 @@ volatile uint8_t *expressLrsGetPayloadBuffer(void);
 void expressLrsHandleTelemetryUpdate(void);
 void expressLrsStop(void);
 bool expressLrsIsBinding(void);
+
+// What the receiver hears in bind mode, to find out why a radio does not bind
+typedef struct expressLrsBindHeard_s {
+    uint16_t packets;   // anything that looked like a packet, noise too. Counts on and wraps
+    uint16_t valid;     // from an ExpressLRS 4 transmitter in bind mode
+    int8_t rssi;        // dBm, the strongest one lately, 0 for none
+    bool v3;            // an ExpressLRS 3 transmitter called lately
+} expressLrsBindHeard_t;
+expressLrsBindHeard_t expressLrsBindHeard(void);
 #ifdef USE_RX_SPI_MULTICORE
 // Called on core 0 for the work the receiver (on core 1) must not do itself
 void expressLrsProcessDeferred(void);

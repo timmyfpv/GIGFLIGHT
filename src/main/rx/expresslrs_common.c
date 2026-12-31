@@ -143,6 +143,11 @@ uint32_t fhssGetInitialFreq(const int32_t freqCorrection)
     return fhssConfig->freqStart + (syncChannel * freqSpread / ELRS_FREQ_SPREAD_SCALE) - freqCorrection;
 }
 
+uint32_t fhssGetChannelStep(void)
+{
+    return freqSpread / ELRS_FREQ_SPREAD_SCALE;
+}
+
 uint8_t fhssGetNumEntries(void)
 {
     return fhssConfig->freqCount;

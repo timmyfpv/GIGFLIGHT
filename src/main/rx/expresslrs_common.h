@@ -341,6 +341,7 @@ void generateCrc14Table(void);
 uint16_t calcCrc14(uint8_t *data, uint8_t len, uint16_t crc);
 
 uint32_t fhssGetInitialFreq(const int32_t freqCorrection);
+uint32_t fhssGetChannelStep(void);
 uint8_t fhssGetNumEntries(void);
 uint8_t fhssGetCurrIndex(void);
 void fhssSetCurrIndex(const uint8_t value);

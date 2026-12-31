@@ -27,7 +27,7 @@
 #define MSP2_GIGFLIGHT_COMPAT               0x4749
 #define MSP2_GIGFLIGHT_LED_LANES            0x474A // active mask, pixels, then four lane records
 #define MSP2_GIGFLIGHT_SET_LED_LANES        0x474B // four lane records, persist via EEPROM_WRITE
-#define MSP2_GIGFLIGHT_SETUP                0x474C // U8 what is missing before the first flight, U8 what the user checked (boardSetupStep_e), U8 the built-in receiver is in bind mode
+#define MSP2_GIGFLIGHT_SETUP                0x474C // U8 what is missing before the first flight, U8 what the user checked (boardSetupStep_e), U8 the built-in receiver is in bind mode, then expressLrsBindHeard_t: U16 U16 S8 U8
 #define MSP2_GIGFLIGHT_SET_SETUP            0x474D // U8 what the user checked, persist via EEPROM_WRITE
 #define MSP2_GIGFLIGHT_GYRO_STREAM          0x474E // raw gyro for the bench, see sensors/gyro_stream.h. When the questions stop, so do the motors
 
