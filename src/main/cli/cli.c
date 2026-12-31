@@ -4268,7 +4268,8 @@ RAM_CODE static void cliExpressLrsTest(const char *cmdName, char *cmdline)
         cliPrintLinef("RESET wire:     %s", okOrFail(test.resetWorks));
         cliPrintLinef("BUSY wire:      %s%s", okOrFail(test.busyHigh && test.busyLow),
             !test.busyHigh ? " (always low)" : !test.busyLow ? " (always high)" : "");
-        cliPrintLinef("Oscillator:     %s", okOrFail(test.oscillator));
+        cliPrintLinef("Oscillator:     %s%s", okOrFail(test.oscillator),
+            test.oscillator && !test.oscillatorDefault ? " (only after the LDO command)" : test.oscillatorSlowSpi ? " (works with slow SPI)" : "");
         cliPrintLinef("Chip interrupt: %s", okOrFail(test.irqRaised));
         if (test.irqRaised) {
             cliPrintLinef("DIO1 wire:      %s%s", okOrFail(dio1),
@@ -4281,6 +4282,8 @@ RAM_CODE static void cliExpressLrsTest(const char *cmdName, char *cmdline)
         if (test.receiving) {
             cliPrintLinef("Signal:         %d to %d dBm", test.rssiMin, test.rssiMax);
         }
+        cliPrintLinef("Details:        start %d us, status %02X %02X %02X %02X %02X, irq %04X", test.startupUs,
+            test.statusReset, test.statusDefault, test.statusLdo, test.statusFs, test.statusRx, test.irqStatus);
     }
 
     if (!answers) {
@@ -4288,7 +4291,7 @@ RAM_CODE static void cliExpressLrsTest(const char *cmdName, char *cmdline)
     } else if (!spi) {
         cliPrintLine("The SX1281 answers with errors: check NSS, CLK, MISO and MOSI.");
     } else if (!test.oscillator) {
-        cliPrintLine("The SX1281 answers but its oscillator does not run: check the 52 MHz oscillator.");
+        cliPrintLine("The SX1281 answers but does not switch to its 52 MHz oscillator: no clock, or no internal supply.");
     } else if (!test.irqRaised || !test.receiving) {
         cliPrintLine("The SX1281 answers but its radio part does not run.");
     } else if (!dio1) {

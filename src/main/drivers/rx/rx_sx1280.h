@@ -372,6 +372,16 @@ typedef struct sx1280SelfTest_s {
     bool busyHigh;          // BUSY was seen high
     bool busyLow;           // and low
     bool oscillator;        // runs on the external oscillator
+    bool oscillatorDefault; // did so before it was told to use only its LDO regulator
+    bool oscillatorSlowSpi; // did so only with a slower SPI clock
+    uint16_t startupUs;     // BUSY after a reset, while the chip calibrates with the oscillator
+    // Status bytes: mode in the upper three bits, then three bits on the last command
+    uint8_t statusReset;
+    uint8_t statusDefault;  // asked for the oscillator, before the LDO command
+    uint8_t statusLdo;      // and after it
+    uint8_t statusFs;       // asked for the synthesizer
+    uint8_t statusRx;       // asked to receive
+    uint16_t irqStatus;
     bool receiving;         // stays in receive mode
     bool irqRaised;         // the chip says that it raised its interrupt
     bool dio1High;          // the interrupt pin went high with it

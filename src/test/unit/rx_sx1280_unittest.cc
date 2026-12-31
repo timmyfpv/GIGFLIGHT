@@ -42,14 +42,20 @@ static const IO_t dio1Pin = (IO_t)3;
 
 static struct {
     // Faults
-    bool dead, misoErrors, resetCut, busyCut, dio1Cut, dio1High, noOscillator, noInterrupt;
+    bool dead, misoErrors, resetCut, busyCut, dio1Cut, dio1High, noOscillator, noInterrupt, dcdc;
     // State
     uint32_t now, busyUntil, irqAt;
     uint8_t registers[0x1000];
     uint8_t mode;
     uint16_t irq, dio1Mask;
     bool extiEnabled, extiHasOccurred;
+    bool ldo;
 } chip;
+
+static bool clockRuns(void)
+{
+    return !chip.noOscillator && (!chip.dcdc || chip.ldo);
+}
 
 static void chipReset(void)
 {
@@ -59,6 +65,7 @@ static void chipReset(void)
     chip.mode = 2;
     chip.irq = 0;
     chip.irqAt = 0;
+    chip.ldo = false;
     chip.busyUntil = chip.now + 1000;
 }
 
@@ -177,6 +184,24 @@ TEST_F(Sx1280SelfTest, NoOscillator)
     EXPECT_FALSE(r.irqRaised);
 }
 
+TEST_F(Sx1280SelfTest, NeedsLdoCommand)
+{
+    chip.dcdc = true;
+    const sx1280SelfTest_t r = run();
+    EXPECT_FALSE(r.oscillatorDefault);
+    EXPECT_TRUE(r.oscillator);
+    EXPECT_TRUE(r.interrupt);
+    EXPECT_TRUE(r.receiving);
+}
+
+TEST_F(Sx1280SelfTest, InitSelectsLdo)
+{
+    chip.dcdc = true;
+    chipReset();
+    sx1280Init(resetPin, busyPin);
+    EXPECT_TRUE(chip.ldo);
+}
+
 TEST_F(Sx1280SelfTest, InterruptMissed)
 {
     chip.noInterrupt = true;
@@ -221,6 +246,7 @@ extern "C" {
     bool rxSpiExtiConfigured(void) { return true; }
     void rxSpiSetNormalSpeedMhz(uint32_t ) {}
     void rxSpiNormalSpeed(void) {}
+    void rxSpiStartupSpeed(void) {}
     void rxSpiEnableExti(void) { chip.extiEnabled = true; }
     void rxSpiResetExti(void) { chip.extiHasOccurred = false; }
     bool rxSpiPollExti(void) { return chip.extiHasOccurred; }
@@ -253,16 +279,22 @@ extern "C" {
             data[0] = chip.mode << 5;
             break;
         case SX1280_RADIO_SET_STANDBY:
-            chip.mode = data[1] && !chip.noOscillator ? 3 : 2;
+            chip.mode = data[1] && clockRuns() ? 3 : 2;
             chip.irqAt = 0;
             chip.busyUntil = chip.now + 40;
             break;
         case SX1280_RADIO_SET_RX:
             chip.busyUntil = chip.now + 40;
-            if (!chip.noOscillator) {
+            if (clockRuns()) {
                 chip.mode = 5;
                 const uint16_t count = (data[2] << 8) | data[3];
                 chip.irqAt = count == 0xFFFF ? 0 : chip.now + count * 1000;
+            }
+            break;
+        case SX1280_RADIO_SET_REGULATORMODE:
+            // Ignored in any other mode
+            if (chip.mode == 2) {
+                chip.ldo = !data[1];
             }
             break;
         case SX1280_RADIO_SET_RFFREQUENCY: {

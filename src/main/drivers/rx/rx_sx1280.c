@@ -245,6 +245,8 @@ bool sx1280Init(IO_t resetPin, IO_t busyPin)
     dev->callbackArg = (uintptr_t)dev;
 
     sx1280SetMode(SX1280_MODE_STDBY_RC);
+    // Only possible in STDBY_RC. Without an inductor on DCC_SW the DC-DC converter would leave the radio part without supply
+    sx1280WriteCommand(SX1280_RADIO_SET_REGULATORMODE, SX1280_USE_LDO);
     sx1280WriteCommand(SX1280_RADIO_SET_AUTOFS, 0x01);
     sx1280WriteRegister(SX1280_REG_RX_GAIN_REGIME, sx1280ReadRegister(SX1280_REG_RX_GAIN_REGIME) | 0xC0); //default is low power mode, switch to high sensitivity instead
 
@@ -1029,9 +1031,13 @@ static void sx1280StartTransmittingDMA(extiCallbackRec_t *cb)
 #define SX1280_SELF_TEST_IRQ_WAIT_US  30000
 #define SX1280_SELF_TEST_RSSI_US     600000
 
-static uint8_t sx1280GetCircuitMode(void)
+static bool sx1280SelfTestOscillator(uint8_t *status)
 {
-    return sx1280GetStatus() >> 5;
+    sx1280SetMode(SX1280_MODE_STDBY_RC);
+    sx1280SetMode(SX1280_MODE_STDBY_XOSC);
+    delay(20); // takes 40 us with a crystal
+    *status = sx1280GetStatus();
+    return (*status >> 5) == SX1280_STATUS_STDBY_XOSC;
 }
 
 static uint32_t sx1280SelfTestFreq(const uint32_t mhz)
@@ -1090,7 +1096,14 @@ void sx1280SelfTest(sx1280SelfTest_t *result, IO_t resetPin, IO_t dio1Pin)
     IOLo(resetPin);
     sx1280SelfTestSampleBusy(result, 10000);
     IOConfigGPIO(resetPin, IOCFG_IN_FLOATING);
-    sx1280SelfTestSampleBusy(result, 30000);
+    const uint32_t releasedAt = micros();
+    sx1280SelfTestSampleBusy(result, 100);
+    while (IORead(busy) && (micros() - releasedAt) < 50000) {
+        result->busyHigh = true;
+    }
+    result->startupUs = micros() - releasedAt;
+    sx1280SelfTestSampleBusy(result, 20000);
+    result->statusReset = sx1280GetStatus();
 
     sx1280ReadRegisterBurst(SX1280_REG_FLRC_SYNC_WORD, data, sizeof(data));
     result->resetWorks = result->spiErrors == 0
@@ -1103,9 +1116,21 @@ void sx1280SelfTest(sx1280SelfTest_t *result, IO_t resetPin, IO_t dio1Pin)
     }
 
     // Oscillator
-    sx1280SetMode(SX1280_MODE_STDBY_XOSC);
+    result->oscillatorDefault = sx1280SelfTestOscillator(&result->statusDefault);
+    sx1280SetMode(SX1280_MODE_STDBY_RC);
+    sx1280WriteCommand(SX1280_RADIO_SET_REGULATORMODE, SX1280_USE_LDO);
+    result->oscillator = sx1280SelfTestOscillator(&result->statusLdo);
+    if (!result->oscillator) {
+        uint8_t status;
+        rxSpiStartupSpeed();
+        result->oscillatorSlowSpi = sx1280SelfTestOscillator(&status);
+        rxSpiNormalSpeed();
+    }
+
+    sx1280SetMode(SX1280_MODE_STDBY_RC);
+    sx1280SetMode(SX1280_MODE_FS);
     delay(2);
-    result->oscillator = sx1280GetCircuitMode() == SX1280_STATUS_STDBY_XOSC;
+    result->statusFs = sx1280GetStatus();
 
     // Interrupt line
     sx1280Config(SX1280_LORA_BW_0800, SX1280_LORA_SF5, SX1280_LORA_CR_4_6, sx1280SelfTestFreq(2440), 12, false, 0, 0, false);
@@ -1123,7 +1148,8 @@ void sx1280SelfTest(sx1280SelfTest_t *result, IO_t resetPin, IO_t dio1Pin)
         result->dio1High = IORead(dio1Pin);
 
         sx1280ReadCommandBurst(SX1280_RADIO_GET_IRQSTATUS, data, 2);
-        result->irqRaised = ((data[0] << 8) | data[1]) & SX1280_IRQ_RX_TX_TIMEOUT;
+        result->irqStatus = (data[0] << 8) | data[1];
+        result->irqRaised = result->irqStatus & SX1280_IRQ_RX_TX_TIMEOUT;
     }
 
     sx1280SetMode(SX1280_MODE_STDBY_RC);
@@ -1147,7 +1173,8 @@ void sx1280SelfTest(sx1280SelfTest_t *result, IO_t resetPin, IO_t dio1Pin)
     sx1280SetMode(SX1280_MODE_STDBY_RC);
     sx1280SetMode(SX1280_MODE_RX);
     delay(2);
-    result->receiving = sx1280GetCircuitMode() == SX1280_STATUS_RX;
+    result->statusRx = sx1280GetStatus();
+    result->receiving = (result->statusRx >> 5) == SX1280_STATUS_RX;
 
     if (result->receiving) {
         // A transmitter hops, so go over the band again and again to meet it
