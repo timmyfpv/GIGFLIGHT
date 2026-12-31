@@ -33,6 +33,7 @@ extern "C" {
     #include "drivers/io.h"
     #include "common/filter.h"
 
+    #include "fc/init.h"
     #include "fc/runtime_config.h"
 
     #include "pg/pg.h"
@@ -58,6 +59,10 @@ extern "C" {
     static rxSpiExtiConfig_t extiConfig;
     static uint32_t simulatedMillis = 0;
     static int saveConfigCount = 0;
+    static int listenCount = 0;
+    static int unstickCount = 0;
+    static bool timerRunning = true;
+    static bool bindRequested = false;
     static const rxSpiConfig_t injectedConfig = {
         .rx_spi_protocol = 0,
         .rx_spi_id = 0,
@@ -566,6 +571,169 @@ TEST(RxSpiExpressLrsUnitTest, TestOnlyStickDataCounts)
     simulatedMillis = 0;
 }
 
+// What an ExpressLRS transmitter sends after Bind, put together byte by byte as in its SendRxBindMSP
+static void receiveBindPacket(const uint8_t *uid)
+{
+    uint8_t packet[ELRS_RX_TX_BUFF_SIZE] = { ELRS_MSP_DATA_PACKET, 1, 9 /* MSP_ELRS_BIND */, uid[2], uid[3], uid[4], uid[5], 0 };
+#ifdef USE_ELRSV4
+    const uint16_t crc = calcCrc14(packet, 7, 4 /* OTA_VERSION_ID */);
+#else
+    const uint16_t crc = calcCrc14(packet, 7, 0);
+#endif
+    packet[0] |= (crc >> 8) << 2;
+    packet[7] = crc & 0xFF;
+    memcpy((uint8_t *)expressLrsGetRxBuffer(), packet, sizeof(packet));
+
+    static uint8_t payload[ELRS_RX_TX_BUFF_SIZE];
+    EXPECT_EQ(RX_SPI_RECEIVED_NONE, processRFPacket(payload, 0));
+}
+
+static void loopFor(uint32_t ms)
+{
+    static uint8_t payload[ELRS_RX_TX_BUFF_SIZE];
+    for (const uint32_t end = simulatedMillis + ms; simulatedMillis < end; simulatedMillis += 10) {
+        expressLrsDataReceived(payload);
+    }
+}
+
+static void startReceiver(const uint8_t *uid)
+{
+    receiver = empty;
+    memcpy(rxExpressLrsSpiConfigMutable()->UID, uid, 6);
+    rxExpressLrsSpiConfigMutable()->domain = ISM2400;
+    rxExpressLrsSpiConfigMutable()->modelId = 0xff;
+    simulatedMillis = 100000;
+    systemState = SYSTEM_STATE_READY;
+    armingFlags = 0;
+    bindRequested = false;
+    EXPECT_TRUE(expressLrsSpiInit(&injectedConfig, &config, &extiConfig));
+    loopFor(100);
+    saveConfigCount = 0;
+}
+
+static void expectBound(const uint8_t *uid)
+{
+    EXPECT_FALSE(expressLrsIsBinding());
+    EXPECT_EQ(0, rxExpressLrsSpiConfig()->UID[0]);
+    EXPECT_EQ(0, rxExpressLrsSpiConfig()->UID[1]);
+    for (int i = 2; i < 6; i++) {
+        EXPECT_EQ(uid[i], rxExpressLrsSpiConfig()->UID[i]);
+        EXPECT_EQ(uid[i], receiver.UID[i]);
+    }
+    loopFor(1000);
+    EXPECT_EQ(1, saveConfigCount);
+    EXPECT_EQ(ELRS_DISCONNECTED, receiver.connectionState); // looks for its transmitter from the start
+
+    // and hears it
+    elrsOtaPacket_t sync = {};
+    sync.type = ELRS_SYNC_PACKET;
+#ifndef USE_ELRSV4
+    sync.sync.UID3 = uid[3];
+#endif
+    sync.sync.UID4 = uid[4];
+    sync.sync.UID5 = uid[5];
+    receivePacket(sync);
+    EXPECT_EQ(ELRS_TENTATIVE, receiver.connectionState);
+}
+
+static const uint8_t NO_UID[6] = {0, 0, 0, 0, 0, 0};
+static const uint8_t OLD_UID[6] = {0, 0, 11, 12, 13, 14};
+static const uint8_t NEW_UID[6] = {90, 91, 92, 93, 94, 95};
+
+TEST(RxSpiExpressLrsUnitTest, TestUnboundWaitsForBindForever)
+{
+    startReceiver(NO_UID);
+    EXPECT_TRUE(expressLrsIsBinding());
+
+    // Long after the time a bound receiver waits, still on the binding rate, and it frees a stuck radio
+    listenCount = unstickCount = 0;
+    loopFor(300000);
+    EXPECT_TRUE(expressLrsIsBinding());
+    EXPECT_EQ(ELRS_BINDING_RATE_24, receiver.modParams->index);
+    EXPECT_GT(listenCount, 100);
+    EXPECT_GT(unstickCount, 100);
+
+    receiveBindPacket(NEW_UID);
+    expectBound(NEW_UID);
+}
+
+TEST(RxSpiExpressLrsUnitTest, TestBindButtonWhileLinked)
+{
+    startReceiver(OLD_UID);
+    EXPECT_FALSE(expressLrsIsBinding());
+    receiveBindPacket(NEW_UID); // not asked for
+    EXPECT_EQ(OLD_UID[5], rxExpressLrsSpiConfig()->UID[5]);
+
+    receiver.connectionState = ELRS_CONNECTED;
+    receiver.freqOffset = 5;
+    receiver.nonceRX = 77;
+    receiver.lastValidPacketMs = simulatedMillis;
+    timerRunning = true;
+    bindRequested = true;
+    loopFor(20);
+    EXPECT_TRUE(expressLrsIsBinding());
+    EXPECT_FALSE(timerRunning);
+    EXPECT_EQ(ELRS_DISCONNECTED, receiver.connectionState);
+    EXPECT_EQ(0, receiver.nonceRX);
+    EXPECT_EQ(0, receiver.freqOffset);
+    EXPECT_EQ(ELRS_BINDING_RATE_24, receiver.modParams->index);
+
+    receiveBindPacket(NEW_UID);
+    expectBound(NEW_UID);
+}
+
+TEST(RxSpiExpressLrsUnitTest, TestBindGivesUp)
+{
+    startReceiver(OLD_UID);
+    bindRequested = true;
+    loopFor(59000);
+    EXPECT_TRUE(expressLrsIsBinding());
+    loopFor(2000);
+    EXPECT_FALSE(expressLrsIsBinding());
+    EXPECT_EQ(0, saveConfigCount);
+
+    elrsOtaPacket_t sync = {};
+    sync.type = ELRS_SYNC_PACKET;
+#ifndef USE_ELRSV4
+    sync.sync.UID3 = OLD_UID[3];
+#endif
+    sync.sync.UID4 = OLD_UID[4];
+    sync.sync.UID5 = OLD_UID[5];
+    receivePacket(sync);
+    EXPECT_EQ(ELRS_TENTATIVE, receiver.connectionState); // back with its own transmitter
+}
+
+TEST(RxSpiExpressLrsUnitTest, TestNoBindWhileArmed)
+{
+    startReceiver(OLD_UID);
+    ENABLE_ARMING_FLAG(ARMED);
+    bindRequested = true;
+    loopFor(1000);
+    EXPECT_FALSE(expressLrsIsBinding());
+    DISABLE_ARMING_FLAG(ARMED);
+    loopFor(1000);
+    EXPECT_FALSE(expressLrsIsBinding()); // nor afterwards
+}
+
+TEST(RxSpiExpressLrsUnitTest, TestClearedUid)
+{
+    // For a moment only, as when the settings are read back
+    startReceiver(OLD_UID);
+    memcpy(rxExpressLrsSpiConfigMutable()->UID, NO_UID, 6);
+    loopFor(500);
+    memcpy(rxExpressLrsSpiConfigMutable()->UID, OLD_UID, 6);
+    loopFor(5000);
+    EXPECT_FALSE(expressLrsIsBinding());
+
+    // For good
+    memcpy(rxExpressLrsSpiConfigMutable()->UID, NO_UID, 6);
+    loopFor(1500);
+    EXPECT_TRUE(expressLrsIsBinding());
+    receiveBindPacket(NEW_UID);
+    expectBound(NEW_UID);
+    simulatedMillis = 0;
+}
+
 // STUBS
 
 extern "C" {
@@ -596,7 +764,9 @@ extern "C" {
     void rxSpiLedBlinkBind(void) {}
     bool rxSpiCheckBindRequested(bool)
     {
-        return false;
+        const bool requested = bindRequested;
+        bindRequested = false;
+        return requested;
     }
     bool rxSpiExtiConfigured(void) { return true; }
 
@@ -604,11 +774,11 @@ extern "C" {
     void sx1280Config(const uint8_t /* bw */, const uint8_t /* sfbt */, const uint8_t /* cr */,
         const uint32_t /* freq */, const uint8_t /* preambleLength */, const bool /* iqInverted */,
         const uint32_t /* flrcSyncWord */, const uint16_t /* flrcCrcSeed */, const bool /* isFlrc */) {}
-    void sx1280StartReceiving(void) {}
+    void sx1280StartReceiving(void) { listenCount++; }
     void sx1280ISR(void) {}
     bool rxSpiGetExtiState(void) { return false; }
     void sx1280HandleFromTock(void) {}
-    bool sx1280HandleFromTick(void) { return false; }
+    bool sx1280HandleFromTick(void) { unstickCount++; return false; }
     void sx1280TransmitData(const uint8_t *, const uint8_t ) {}
     void sx1280ReceiveData(uint8_t *, const uint8_t ) {}
     void sx1280SetFrequencyReg(const uint32_t ) {}
@@ -654,7 +824,7 @@ extern "C" {
     void expressLrsTimerIncreaseFrequencyOffset(void) {}
     void expressLrsTimerDecreaseFrequencyOffset(void) {}
     void expressLrsTimerResetFrequencyOffset(void) {}
-    void expressLrsTimerStop(void) {}
+    void expressLrsTimerStop(void) { timerRunning = false; }
     void expressLrsTimerResume(void) {}
     bool expressLrsTimerIsRunning(void) { return true; }
     void expressLrsTimerDebug(void) {}

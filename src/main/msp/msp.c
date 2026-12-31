@@ -142,6 +142,10 @@
 #include "rx/rx.h"
 #include "rx/rx_bind.h"
 #include "rx/msp.h"
+#ifdef USE_RX_EXPRESSLRS
+#include "rx/rx_spi.h"
+#include "rx/expresslrs.h"
+#endif
 
 #include "scheduler/scheduler.h"
 
@@ -727,6 +731,11 @@ RAM_CODE static bool mspCommonProcessOutCommand(mspDescriptor_t srcDesc, int16_t
     case MSP2_GIGFLIGHT_SETUP:
         sbufWriteU8(dst, boardSetupMissing());
         sbufWriteU8(dst, boardSetup()->checked);
+#ifdef USE_RX_EXPRESSLRS
+        sbufWriteU8(dst, expressLrsIsBinding());
+#else
+        sbufWriteU8(dst, 0);
+#endif
         break;
 #endif
 

@@ -558,6 +558,13 @@ void expressLrsOnTimerTockISR(void)
 
 static uint16_t lostConnectionCounter = 0;
 
+#define ELRS_BIND_TIMEOUT_MS 60000
+#define ELRS_BIND_LISTEN_MS  2000
+#define ELRS_UNBOUND_MS      1000
+static uint32_t bindStartedAtMs;
+static uint32_t bindListenedAtMs;
+static uint32_t uidSeenAtMs;
+
 static void lostConnection(void)
 {
     lostConnectionCounter++;
@@ -880,7 +887,8 @@ rx_spi_received_e processRFPacket(volatile uint8_t *payload, uint32_t timeStampU
         processRFMspPacket(otaPktPtr);
         break;
     case ELRS_SYNC_PACKET:
-        shouldStartTimer = processRFSyncPacket(otaPktPtr, timeStampMs) && !receiver.inBindingMode;
+        // Following one would change the nonce, which has to stay at 0 for the bind packet
+        shouldStartTimer = !receiver.inBindingMode && processRFSyncPacket(otaPktPtr, timeStampMs);
         break;
     default:
         return RX_SPI_RECEIVED_NONE;
@@ -975,6 +983,16 @@ static inline void configureReceiverForSX127x(void)
 }
 #endif
 
+static bool hasUid(void)
+{
+    for (unsigned i = 0; i < sizeof(rxExpressLrsSpiConfig()->UID); i++) {
+        if (rxExpressLrsSpiConfig()->UID[i]) {
+            return true;
+        }
+    }
+    return false;
+}
+
 //setup
 bool expressLrsSpiInit(const struct rxSpiConfig_s *rxConfig, struct rxRuntimeState_s *rxRuntimeState, rxSpiExtiConfig_t *extiConfig)
 {
@@ -1037,9 +1055,7 @@ bool expressLrsSpiInit(const struct rxSpiConfig_s *rxConfig, struct rxRuntimeSta
         linkQualitySource = LQ_SOURCE_RX_PROTOCOL_CRSF;
     }
 
-    if (rxExpressLrsSpiConfig()->UID[0] || rxExpressLrsSpiConfig()->UID[1]
-        || rxExpressLrsSpiConfig()->UID[2] || rxExpressLrsSpiConfig()->UID[3]
-        || rxExpressLrsSpiConfig()->UID[4] || rxExpressLrsSpiConfig()->UID[5]) {
+    if (hasUid()) {
         receiver.inBindingMode = false;
         receiver.UID = rxExpressLrsSpiConfig()->UID;
     } else {
@@ -1200,16 +1216,64 @@ void expressLrsSetRcDataFromPayload(uint16_t *rcData, const uint8_t *payload)
     }
 }
 
-static void enterBindingMode(void)
+static void listenForBind(const uint32_t timeStampMs)
 {
+    bindListenedAtMs = timeStampMs;
+    setRfLinkRate(bindingRateIndex);
+    receiver.startReceiving();
+}
+
+static void enterBindingMode(const uint32_t timeStampMs)
+{
+    // The timer of a link that is still up would go on hopping away from the binding frequency
+    expressLrsTimerStop();
+    receiver.inBindingMode = true;
+    lostConnection();
+
     // Set UID to special binding values
     receiver.UID = BindingUID;
-    receiver.inBindingMode = true;
     receiver.nonceRX = 0;
     OtaUpdateCrcInitFromUid();
 
-    setRfLinkRate(bindingRateIndex);
-    receiver.startReceiving();
+    bindStartedAtMs = timeStampMs;
+    listenForBind(timeStampMs);
+}
+
+static void leaveBindingMode(void)
+{
+    receiver.inBindingMode = false;
+    receiver.UID = rxExpressLrsSpiConfig()->UID;
+    OtaUpdateCrcInitFromUid();
+    initializeReceiver();
+}
+
+// Without a UID there is no transmitter to look for, so the receiver always waits for one to bind.
+// With one, it goes back to its own transmitter when nobody pressed Bind in time.
+static void handleBindingMode(const uint32_t timeStampMs)
+{
+    // Core 0 resets the settings for a moment each time it reads them back from flash
+    if (hasUid()) {
+        uidSeenAtMs = timeStampMs;
+    }
+
+    if (rxSpiCheckBindRequested(true) && !ARMING_FLAG(ARMED)) {
+        enterBindingMode(timeStampMs);
+    } else if (!receiver.inBindingMode) {
+        if ((timeStampMs - uidSeenAtMs) > ELRS_UNBOUND_MS && !ARMING_FLAG(ARMED)) {
+            enterBindingMode(timeStampMs);
+        }
+    } else if (hasUid() && (timeStampMs - bindStartedAtMs) > ELRS_BIND_TIMEOUT_MS) {
+        leaveBindingMode();
+    } else if (receiver.started && (timeStampMs - bindListenedAtMs) > ELRS_BIND_LISTEN_MS) {
+        // The timer that frees a stuck radio transfer does not run in this mode
+        receiver.rxHandleFromTick();
+        listenForBind(timeStampMs);
+    }
+}
+
+bool expressLrsIsBinding(void)
+{
+    return receiver.inBindingMode;
 }
 
 void expressLrsDoTelem(void)
@@ -1240,11 +1304,8 @@ rx_spi_received_e expressLrsDataReceived(uint8_t *payloadBuffer)
         receiver.initializeReceiverPending = false;
     }
 
-    if (rxSpiCheckBindRequested(true)) {
-        enterBindingMode();
-    }
-
     const uint32_t timeStampMs = millis();
+    handleBindingMode(timeStampMs);
     handleConnectionStateUpdate(timeStampMs);
     handleConfigUpdate(timeStampMs);
     handleLinkStatsUpdate(timeStampMs);

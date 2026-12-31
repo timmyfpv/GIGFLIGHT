@@ -95,7 +95,7 @@ typedef struct elrsReceiver_s {
     uint32_t configCheckedAtMs;
     bool configChanged;
 
-    bool inBindingMode;
+    volatile bool inBindingMode; // read by core 0
     volatile bool initializeReceiverPending;
     volatile bool fhssRequired;
 

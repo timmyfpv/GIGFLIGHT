@@ -45,6 +45,7 @@ volatile uint8_t *expressLrsGetTelemetryBuffer(void);
 volatile uint8_t *expressLrsGetPayloadBuffer(void);
 void expressLrsHandleTelemetryUpdate(void);
 void expressLrsStop(void);
+bool expressLrsIsBinding(void);
 #ifdef USE_RX_SPI_MULTICORE
 // Called on core 0 for the work the receiver (on core 1) must not do itself
 void expressLrsProcessDeferred(void);

@@ -36,7 +36,7 @@ static IO_t ledPin;
 static bool ledInversion = false;
 
 static IO_t bindPin;
-static bool bindRequested;
+static volatile bool bindRequested; // set by core 0, taken by the core the receiver runs on
 static bool lastBindPinStatus;
 
 void rxSpiCommonIOInit(const rxSpiConfig_t *rxSpiConfig)
