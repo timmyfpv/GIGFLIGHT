@@ -100,6 +100,7 @@
 #include "sensors/compass.h"
 #include "sensors/esc_sensor.h"
 #include "sensors/gyro.h"
+#include "sensors/gyro_stream.h"
 #include "sensors/sensors.h"
 #include "sensors/rangefinder.h"
 #include "sensors/opticalflow.h"
@@ -176,6 +177,13 @@ static void taskHandleSerial(timeUs_t currentTimeUs)
     DEBUG_SET(DEBUG_USB, 1, usbVcpIsConnected());   //!< USB VCP Connected
 
     if (checkUsbLinkLost() && !ARMING_FLAG(ARMED) && areMotorsRunning()) {
+        mixerResetDisarmedMotors();
+    }
+#endif
+
+#ifdef USE_GYRO_STREAM
+    // Whoever watches the gyro turns the motors too. A page that hangs with the cable still in must not leave them on.
+    if (gyroStreamLapsed(currentTimeUs, ARMING_FLAG(ARMED)) && !ARMING_FLAG(ARMED)) {
         mixerResetDisarmedMotors();
     }
 #endif

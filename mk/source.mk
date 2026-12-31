@@ -225,6 +225,7 @@ COMMON_SRC = \
             sensors/compass.c \
             sensors/gyro.c \
             sensors/gyro_init.c \
+            sensors/gyro_stream.c \
             sensors/initialisation.c \
             sensors/sensors.c \
             blackbox/blackbox.c \

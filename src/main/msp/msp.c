@@ -153,6 +153,7 @@
 #include "sensors/compass.h"
 #include "sensors/gyro.h"
 #include "sensors/gyro_init.h"
+#include "sensors/gyro_stream.h"
 #include "sensors/rangefinder.h"
 #include "sensors/opticalflow.h"
 
@@ -726,6 +727,15 @@ RAM_CODE static bool mspCommonProcessOutCommand(mspDescriptor_t srcDesc, int16_t
     case MSP2_GIGFLIGHT_SETUP:
         sbufWriteU8(dst, boardSetupMissing());
         sbufWriteU8(dst, boardSetup()->checked);
+        break;
+#endif
+
+#ifdef USE_GYRO_STREAM
+    case MSP2_GIGFLIGHT_GYRO_STREAM:
+        if (ARMING_FLAG(ARMED)) {
+            return false;
+        }
+        gyroStreamRead(dst, gyro.sampleRateHz, micros());
         break;
 #endif
 

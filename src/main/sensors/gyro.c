@@ -58,6 +58,7 @@
 #include "sensors/boardalignment.h"
 #include "sensors/gyro.h"
 #include "sensors/gyro_init.h"
+#include "sensors/gyro_stream.h"
 
 #if ((TARGET_FLASH_SIZE > 128) && (defined(USE_GYRO_SPI_ICM20601) || defined(USE_GYRO_SPI_ICM20689) || defined(USE_GYRO_SPI_MPU6500)))
 #define USE_GYRO_SLEW_LIMITER
@@ -445,6 +446,10 @@ FAST_CODE void gyroUpdate(void)
         gyro.gyroADC[Y] = adcSum[Y] / active;
         gyro.gyroADC[Z] = adcSum[Z] / active;
     }
+
+#ifdef USE_GYRO_STREAM
+    gyroStreamPush(gyro.gyroADC);
+#endif
 
     if (gyro.downsampleFilterEnabled) {
         // using gyro lowpass 2 filter for downsampling

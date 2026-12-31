@@ -482,6 +482,13 @@ sensor_gyro_unittest_SRC := \
 		$(USER_DIR)/pg/pg.c \
 		$(USER_DIR)/pg/gyrodev.c
 
+gyro_stream_unittest_SRC := \
+		$(USER_DIR)/sensors/gyro_stream.c \
+		$(USER_DIR)/common/streambuf.c
+
+gyro_stream_unittest_DEFINES := \
+		USE_GYRO_STREAM=
+
 sitl_gyro_unittest_SRC := \
 		$(TEST_DIR)/sitl_gyro_unittest_c.c
 

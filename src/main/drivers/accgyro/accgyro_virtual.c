@@ -119,6 +119,9 @@ static void virtualAccInit(accDev_t *acc)
 
 void virtualAccSet(accDev_t *acc, int16_t x, int16_t y, int16_t z)
 {
+    if (!acc) { // turned off in the settings
+        return;
+    }
     accDevLock(acc);
 
     virtualAccData[X] = x;
