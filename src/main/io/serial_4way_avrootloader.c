@@ -332,6 +332,182 @@ uint8_t BL_WriteFlash(ioMem_t *pMem)
     return BL_WriteA(CMD_PROG_FLASH, pMem, (500 / START_BIT_TIMEOUT_MS));
 }
 
+#ifdef USE_SERIAL_4WAY_WRITE_ALL
+/*
+ * All ESCs of a board get the same firmware, and the one wire to each is slow. So they listen to the same bits at the
+ * same time, and then their answers are read side by side. An ESC compares its flash with what it got before it answers.
+ */
+#define ALL_TRIES           3
+#define ALL_ACK_US          20000
+#define ALL_QUIET_US        1000    // long enough for an ESC to complain
+#define ALL_WRITE_US        500000  // one page is erased in it
+
+static void allSend(uint8_t mask, const uint8_t *data, unsigned length)
+{
+    uint8_16_u crc = { .word = 0 };
+    for (unsigned i = 0; i < 8; i++) {
+        if (mask & (1 << i)) {
+            setEscOutput(i);
+        }
+    }
+    for (unsigned n = 0; n < length + 2; n++) {
+        uint8_t byte;
+        if (n < length) {
+            byte = data ? data[n] : 0;
+            CRC_16 = crc;
+            ByteCrc(&byte);
+            crc = CRC_16;
+        } else {
+            byte = crc.bytes[n - length];
+        }
+        // The stop bit of the byte before goes first, as in suart_putc_()
+        uint32_t at = micros();
+        for (uint16_t bits = (byte << 2) | 1 | (1 << 10); ; ) {
+            for (unsigned i = 0; i < 8; i++) {
+                if (mask & (1 << i)) {
+                    if (bits & 1) {
+                        setEscHi(i);
+                    } else {
+                        setEscLo(i);
+                    }
+                }
+            }
+            at += BIT_TIME;
+            bits >>= 1;
+            if (!bits) {
+                break;
+            }
+            while (cmpTimeUs(micros(), at) < 0);
+        }
+    }
+    for (unsigned i = 0; i < 8; i++) {
+        if (mask & (1 << i)) {
+            setEscInput(i);
+        }
+    }
+}
+
+// One byte from each. Returns a bit for each that said `want`, and in `silent` those that said nothing.
+static uint8_t allHear(uint8_t mask, uint8_t want, uint32_t timeoutUs, uint8_t *silent)
+{
+    uint32_t next[8];
+    uint16_t bits[8];
+    uint8_t bit[8] = { 0 };
+    uint8_t good = 0, waiting = mask, busy = 0;
+    const uint32_t start = micros();
+
+    while (waiting && (busy || cmpTimeUs(micros(), start) < (timeDelta_t)timeoutUs)) {
+        for (unsigned i = 0; i < 8; i++) {
+            const uint8_t own = 1 << i;
+            if (!(waiting & own)) {
+                continue;
+            }
+            if (!(busy & own)) {
+                if (isEscLo(i)) {
+                    next[i] = micros() + START_BIT_TIME;
+                    bits[i] = 0;
+                    busy |= own;
+                }
+            } else if (cmpTimeUs(micros(), next[i]) >= 0) {
+                bits[i] |= isEscHi(i) << bit[i];
+                next[i] += BIT_TIME;
+                if (++bit[i] == 10) {
+                    busy &= ~own;
+                    waiting &= ~own;
+                    // start bit low, stop bit high
+                    if ((bits[i] & 0x201) == 0x200 && (uint8_t)(bits[i] >> 1) == want) {
+                        good |= own;
+                    }
+                }
+            }
+        }
+    }
+    *silent = waiting;
+    return good;
+}
+
+// Say it again to those that did not understand
+static uint8_t allAsk(uint8_t mask, const uint8_t *data, unsigned length, uint32_t timeoutUs)
+{
+    uint8_t good = 0, silent;
+    for (unsigned i = 0; i < ALL_TRIES && good != mask; i++) {
+        allSend(mask & ~good, data, length);
+        good |= allHear(mask & ~good, brSUCCESS, timeoutUs, &silent);
+    }
+    return good;
+}
+
+// The checksum starts at 0, so it is still right when zeros at the front of a block get lost on the way. The ESC would
+// then keep the rest in the wrong place. It shows in the first bytes: where the zeros were there is something else now.
+static uint8_t allZerosKept(uint8_t mask, const ioMem_t *pMem, unsigned length)
+{
+    unsigned zeros = 0;
+    while (zeros < length && !pMem->D_PTR_I[zeros]) {
+        zeros++;
+    }
+    if (!zeros || zeros == length) {
+        return mask;
+    }
+    const uint8_t before = selected_esc;
+    for (unsigned i = 0; i < 8; i++) {
+        if (!(mask & (1 << i))) {
+            continue;
+        }
+        uint8_t start[256];
+        ioMem_t mem = { .D_NUM_BYTES = zeros, .D_FLASH_ADDR_H = pMem->D_FLASH_ADDR_H, .D_FLASH_ADDR_L = pMem->D_FLASH_ADDR_L, .D_PTR_I = start };
+        bool kept = false;
+        selected_esc = i;
+        for (unsigned tries = 0; tries < ALL_TRIES && !kept; tries++) {
+            if (BL_ReadA(CMD_READ_FLASH_SIL, &mem)) {
+                kept = true;
+                for (unsigned n = 0; n < zeros; n++) {
+                    kept = kept && !start[n];
+                }
+                break;
+            }
+        }
+        if (!kept) {
+            mask &= ~(1 << i);
+        }
+    }
+    selected_esc = before;
+    return mask;
+}
+
+uint8_t BL_WriteFlashAll(const ioMem_t *pMem, uint8_t count)
+{
+    static unsigned lastLength;
+    const unsigned length = pMem->D_NUM_BYTES ? pMem->D_NUM_BYTES : 256;
+    const uint8_t address[] = { CMD_SET_ADDRESS, 0, pMem->D_FLASH_ADDR_H, pMem->D_FLASH_ADDR_L };
+    const uint8_t buffer[] = { CMD_SET_BUFFER, 0, length >> 8, length & 0xff };
+    const uint8_t write[] = { CMD_PROG_FLASH, 1 };
+
+    const uint8_t all = (1 << count) - 1;
+    uint8_t mask = allAsk(all, address, sizeof(address), ALL_ACK_US);
+    if (mask != all && lastLength) {
+        // One that missed a part of the last block still waits for it, and nothing but a whole block gets it out of there.
+        // Zeros have the right checksum. To an ESC that does not wait they mean "start", which it does not do with half an image.
+        const uint8_t lost = all & ~mask;
+        uint8_t silent;
+        allSend(lost, NULL, lastLength);
+        allHear(lost, brSUCCESS, ALL_ACK_US, &silent);
+        mask |= allAsk(lost, address, sizeof(address), ALL_ACK_US);
+    }
+    lastLength = length;
+    // Nobody confirms this one. Who answers did not understand it.
+    uint8_t ready = 0;
+    for (unsigned i = 0; i < ALL_TRIES && ready != mask; i++) {
+        uint8_t silent;
+        allSend(mask & ~ready, buffer, sizeof(buffer));
+        allHear(mask & ~ready, brNONE, ALL_QUIET_US, &silent);
+        ready |= silent;
+    }
+    mask = allAsk(ready, pMem->D_PTR_I, length, ALL_ACK_US);
+    mask = allAsk(mask, write, sizeof(write), ALL_WRITE_US);
+    return allZerosKept(mask, pMem, length);
+}
+#endif
+
 uint8_t BL_VerifyFlash(ioMem_t *pMem)
 {
     if (BL_SendCMDSetAddress(pMem)) {

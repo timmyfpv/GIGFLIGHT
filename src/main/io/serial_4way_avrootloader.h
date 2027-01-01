@@ -39,6 +39,10 @@ uint8_t BL_PageErase(ioMem_t *pMem);
 uint8_t BL_ReadEEprom(ioMem_t *pMem);
 uint8_t BL_WriteEEprom(ioMem_t *pMem);
 uint8_t BL_WriteFlash(ioMem_t *pMem);
+#ifdef USE_SERIAL_4WAY_WRITE_ALL
+// The same bytes to the same place in the first `count` ESCs at once. Returns a bit for each that has them in its flash.
+uint8_t BL_WriteFlashAll(const ioMem_t *pMem, uint8_t count);
+#endif
 uint8_t BL_ReadFlash(uint8_t interface_mode, ioMem_t *pMem);
 uint8_t BL_VerifyFlash(ioMem_t *pMem);
 void BL_SendCMDRunRestartBootloader(uint8_32_u *pDeviceInfo);

@@ -1000,6 +1000,10 @@ extern struct linker_symbol __fontdata_end;
 #if defined(USE_RX_EXPRESSLRS_BIND_PHRASE) && !defined(USE_GIGFLIGHT_SETUP)
 #define USE_GIGFLIGHT_SETUP
 #endif
+// All ESCs get new firmware at the same time (io/serial_4way.c).
+#if defined(USE_GIGFLIGHT_SETUP) && defined(USE_SERIAL_4WAY_BLHELI_BOOTLOADER) && !defined(USE_SERIAL_4WAY_WRITE_ALL)
+#define USE_SERIAL_4WAY_WRITE_ALL
+#endif
 // Their ESCs test themselves and tell (fc/esc_check.h).
 #if defined(USE_GIGFLIGHT_SETUP) && defined(USE_DSHOT_TELEMETRY) && !defined(USE_ESC_CHECK)
 #define USE_ESC_CHECK

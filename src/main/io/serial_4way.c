@@ -280,6 +280,14 @@ void esc4wayRelease(void)
 //PARAM: uint8_t ADRESS_Hi + ADRESS_Lo + BUffLen + Buffer[0..255]
 //RETURN: ACK
 
+#ifdef USE_SERIAL_4WAY_WRITE_ALL
+// GIGFLIGHT: the same as cmd_DeviceWrite, to all ESCs at once. Each must have answered cmd_DeviceInitFlash before.
+// The length has to be a multiple of 4. Any other is refused with ACK_I_INVALID_PARAM, which shows that the command is there.
+#define cmd_DeviceWriteAll 0x50
+// PARAM: uint8_t ADRESS_Hi + ADRESS_Lo + BUffLen + Buffer[0..255]
+// RETURN: uint8_t one bit for each ESC that has it + ACK
+#endif
+
 // responses
 #define ACK_OK                  0x00
 // #define ACK_I_UNKNOWN_ERROR       0x01
@@ -824,6 +832,24 @@ void esc4wayProcess(serialPort_t *mspPort)
                     }
                     break;
                 }
+
+#ifdef USE_SERIAL_4WAY_WRITE_ALL
+                case cmd_DeviceWriteAll:
+                {
+                    ioMem.D_NUM_BYTES = I_PARAM_LEN;
+                    if (I_PARAM_LEN & 3) {
+                        ACK_OUT = ACK_I_INVALID_PARAM;
+                    } else if (!isMcuConnected() || CurrentInterfaceMode != imARM_BLB) {
+                        ACK_OUT = ACK_D_GENERAL_ERROR;
+                    } else {
+                        Dummy.bytes[0] = BL_WriteFlashAll(&ioMem, escCount);
+                        if (Dummy.bytes[0] != (1 << escCount) - 1) {
+                            ACK_OUT = ACK_D_GENERAL_ERROR;
+                        }
+                    }
+                    break;
+                }
+#endif
 
                 case cmd_DeviceWriteEEprom:
                 {
