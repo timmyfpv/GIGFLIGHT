@@ -146,7 +146,10 @@ static void sx1280SetBusyFn(extiHandlerCallback *waitingFn)
         if (sx1280Busy) {
             EXTIHandlerInit(&busyIntContext.exti, waitingFn);
             EXTIEnable(busy);
-        } else {
+            // It may have gone low just before the interrupt was on, and then no edge follows
+            sx1280Busy = IORead(busy);
+        }
+        if (!sx1280Busy) {
             EXTIDisable(busy);
         }
     }

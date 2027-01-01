@@ -50,6 +50,8 @@ static struct {
     uint16_t irq, dio1Mask;
     bool extiEnabled, extiHasOccurred;
     bool ldo;
+    int busyReads;              // BUSY reads high this often, then low
+    int sequences;
 } chip;
 
 static bool clockRuns(void)
@@ -211,6 +213,17 @@ TEST_F(Sx1280SelfTest, InterruptMissed)
     EXPECT_FALSE(r.interrupt);
 }
 
+// BUSY goes low after it was read and before its interrupt is on: no edge follows, so waiting would be for ever
+TEST_F(Sx1280SelfTest, BusyEndsJustBeforeItsInterruptIsOn)
+{
+    chipReset();
+    sx1280Init(resetPin, busyPin);
+    chip.sequences = 0;
+    chip.busyReads = 1;
+    sx1280ISR();
+    EXPECT_EQ(1, chip.sequences);
+}
+
 // STUBS
 
 extern "C" {
@@ -223,6 +236,10 @@ extern "C" {
     bool IORead(IO_t io)
     {
         if (io == busyPin) {
+            if (chip.busyReads) {
+                chip.busyReads--;
+                return true;
+            }
             return !chip.busyCut && chip.now < chip.busyUntil;
         }
         return io == dio1Pin && dio1();
@@ -251,7 +268,7 @@ extern "C" {
     void rxSpiResetExti(void) { chip.extiHasOccurred = false; }
     bool rxSpiPollExti(void) { return chip.extiHasOccurred; }
     timeUs_t rxSpiGetLastExtiTimeUs(void) { return 0; }
-    void spiSequence(const extDevice_t *, busSegment_t *) {}
+    void spiSequence(const extDevice_t *, busSegment_t *) { chip.sequences++; }
 
     void rxSpiTransferCommandMulti(uint8_t *data, uint8_t length)
     {

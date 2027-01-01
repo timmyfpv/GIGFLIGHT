@@ -771,6 +771,12 @@ rx_spi_expresslrs_v4_unittest_DEFINES := \
 		USE_RX_SX127X= \
 		USE_ELRSV4= \
 
+exti_pico_unittest_SRC := \
+		$(TEST_DIR)/exti_pico_test_support.c \
+
+exti_pico_unittest_INCLUDE_DIRS := \
+		$(TEST_DIR)/pico_stub
+
 rx_sx1280_unittest_SRC := \
 		$(USER_DIR)/drivers/rx/rx_sx1280.c \
 		$(USER_DIR)/build/atomic.c \

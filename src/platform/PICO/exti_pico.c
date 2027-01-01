@@ -30,6 +30,8 @@
 
 #include "exti_pico.h"
 
+#define EXTI_ALL_EVENTS (GPIO_IRQ_LEVEL_LOW | GPIO_IRQ_LEVEL_HIGH | GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE)
+
 typedef struct {
     extiCallbackRec_t* handler;
 } extiChannelRec_t;
@@ -94,13 +96,13 @@ void EXTIRelease(IO_t io)
 
 static void EXTI_IRQHandler(uint gpio, uint32_t event_mask)
 {
+    // Acknowledge first: an edge that comes while the handler runs has to raise the next interrupt
+    gpio_acknowledge_irq(gpio, event_mask);
+
     // Call the registered handler for this GPIO
     if (extiChannelRecs[gpio].handler) {
         extiChannelRecs[gpio].handler->fn(extiChannelRecs[gpio].handler);
     }
-
-    // Acknowledge the interrupt
-    gpio_acknowledge_irq(gpio, event_mask);
 }
 
 void EXTIInitCurrentCore(void)
@@ -140,5 +142,6 @@ void EXTIDisable(IO_t io)
         return;
     }
 
-    gpio_set_irq_enabled(IO_Pin(io), 0, false);
+    // Names the events to switch off. With 0 the interrupt stays on
+    gpio_set_irq_enabled(IO_Pin(io), EXTI_ALL_EVENTS, false);
 }
