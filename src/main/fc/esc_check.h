@@ -27,9 +27,12 @@
 
 // The ESCs of the GIGFPV AIO test their own switches, motor wires and feedback pins while the motor stands still,
 // and say what they found in the extended DShot telemetry (Src/selftest.c of GIGFLIGHT-ESC).
-// They send bit 7, four bits for what it is, and one bit for each phase.
+// They send bit 7, four bits for what it is, and one bit for each phase. Or, when they could not measure, bit 6,
+// two bits for the reason and four for a voltage.
 #define ESC_CHECK_SILENT        0       // nothing was heard: another firmware, or not asked yet
 #define ESC_CHECK_UNABLE        1       // it runs the test, but there is nothing to measure. Normal without a battery
+#define ESC_CHECK_REASON        0x40    // could not measure either, but says why
+#define ESC_CHECK_REASONS       3
 #define ESC_CHECK_GOOD          0x80
 
 typedef enum {
@@ -50,5 +53,5 @@ typedef enum {
 
 void escCheckUpdate(timeUs_t now);              // asks and listens while the motors stand still
 void escCheckArming(void);                      // right after dshotCleanTelemetryData()
-uint8_t escCheckResult(unsigned motor);         // one of ESC_CHECK_, or what the ESC sent
+uint8_t escCheckResult(unsigned motor);         // ESC_CHECK_SILENT, ESC_CHECK_UNABLE, or what the ESC sent
 bool escCheckWarning(char *text);               // the first motor with a fault, for the OSD

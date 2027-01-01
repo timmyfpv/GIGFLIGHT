@@ -97,10 +97,19 @@ TEST_F(EscCheck, OtherFirmwareIsAskedLessAndLess)
     run(60000);
     EXPECT_LE(commands.size(), 7u);
     EXPECT_GE(commands.size(), 5u);
-    run(200, { 0xff, 0x42, 0xff, 0x01 }); // what another firmware may send there
+    run(200, { 0xff, 0x72, 0xff, 0x01 }); // what another firmware may send there
     for (int i = 0; i < 4; i++) {
         EXPECT_EQ(escCheckResult(i), ESC_CHECK_SILENT);
     }
+    EXPECT_EQ(warning(), "");
+}
+
+TEST_F(EscCheck, AReasonIsHandedOnAndIsNoFault)
+{
+    run(200, { 0x40, 0x53, 0x6f, 0x80 });
+    EXPECT_EQ(escCheckResult(0), 0x40);
+    EXPECT_EQ(escCheckResult(1), 0x53);
+    EXPECT_EQ(escCheckResult(2), 0x6f);
     EXPECT_EQ(warning(), "");
 }
 

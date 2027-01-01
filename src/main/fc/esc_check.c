@@ -89,7 +89,9 @@ void escCheckUpdate(timeUs_t now)
         if (state->telemetryTypes & HEARD) {
             state->telemetryTypes &= ~HEARD;
             const uint8_t said = state->telemetryData[DSHOT_TELEMETRY_TYPE_DEBUG1];
-            if (said == 0 || (said & ESC_CHECK_GOOD && ESC_CHECK_FAULT(said) < ESC_FAULT_COUNT)) {
+            const bool result = said & ESC_CHECK_GOOD && ESC_CHECK_FAULT(said) < ESC_FAULT_COUNT;
+            const bool reason = !(said & ESC_CHECK_GOOD) && said & ESC_CHECK_REASON && ((said >> 4) & 0x03) < ESC_CHECK_REASONS;
+            if (said == 0 || result || reason) {
                 results[i] = said ? said : ESC_CHECK_UNABLE;
                 heardAt[i] = now;
                 continue;
