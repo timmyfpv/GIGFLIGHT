@@ -47,6 +47,7 @@
 #include "drivers/vtx_common.h"
 
 #include "config/config.h"
+#include "fc/esc_check.h"
 #include "fc/core.h"
 #include "fc/rc.h"
 #include "fc/dispatch.h"
@@ -127,6 +128,10 @@
 static void taskMain(timeUs_t currentTimeUs)
 {
     UNUSED(currentTimeUs);
+
+#ifdef USE_ESC_CHECK
+    escCheckUpdate(currentTimeUs);
+#endif
 
 #ifdef USE_SDCARD
     afatfs_poll();

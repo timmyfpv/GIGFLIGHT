@@ -117,6 +117,7 @@
 #include "telemetry/telemetry.h"
 
 #include "board_setup.h"
+#include "esc_check.h"
 #include "core.h"
 
 enum {
@@ -644,6 +645,9 @@ if (isMotorProtocolDshot()) {
     // Try to activate extended DSHOT telemetry only if no esc sensor exists and dshot telemetry is active
     if (!featureIsEnabled(FEATURE_ESC_SENSOR) && useDshotTelemetry) {
         dshotCleanTelemetryData();
+#ifdef USE_ESC_CHECK
+        escCheckArming();
+#endif
         if (motorConfig()->dev.useDshotEdt) {
             dshotCommandWrite(ALL_MOTORS, getMotorCount(), DSHOT_CMD_EXTENDED_TELEMETRY_ENABLE, DSHOT_CMD_TYPE_INLINE);
         }

@@ -490,6 +490,16 @@ statusindicator_unittest_DEFINES := \
 		USE_RX_SPI= \
 		USE_RX_EXPRESSLRS=
 
+esc_check_unittest_SRC := \
+		$(USER_DIR)/fc/esc_check.c \
+		$(USER_DIR)/common/printf.c \
+		$(USER_DIR)/common/typeconversion.c
+
+esc_check_unittest_DEFINES := \
+		USE_DSHOT= \
+		USE_DSHOT_TELEMETRY= \
+		USE_ESC_CHECK=
+
 gyro_stream_unittest_SRC := \
 		$(USER_DIR)/sensors/gyro_stream.c \
 		$(USER_DIR)/common/streambuf.c

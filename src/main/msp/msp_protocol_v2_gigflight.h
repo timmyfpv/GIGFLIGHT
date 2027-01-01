@@ -30,6 +30,7 @@
 #define MSP2_GIGFLIGHT_SETUP                0x474C // U8 what is missing before the first flight, U8 what the user checked (boardSetupStep_e), U8 the built-in receiver is in bind mode, then expressLrsBindHeard_t: U16 U16 S8 U8
 #define MSP2_GIGFLIGHT_SET_SETUP            0x474D // U8 what the user checked, persist via EEPROM_WRITE
 #define MSP2_GIGFLIGHT_GYRO_STREAM          0x474E // raw gyro for the bench, see sensors/gyro_stream.h. When the questions stop, so do the motors
+#define MSP2_GIGFLIGHT_ESC_CHECK            0x474F // U8 motors, then for each what its ESC found, see fc/esc_check.h
 
 // Raise this when a change makes an older GIGFLIGHT Configurator read or write settings wrongly
 // (a changed MSP payload, a renumbered enum, a setting with a new meaning). The configurator holds

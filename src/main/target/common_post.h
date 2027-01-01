@@ -1000,6 +1000,10 @@ extern struct linker_symbol __fontdata_end;
 #if defined(USE_RX_EXPRESSLRS_BIND_PHRASE) && !defined(USE_GIGFLIGHT_SETUP)
 #define USE_GIGFLIGHT_SETUP
 #endif
+// Their ESCs test themselves and tell (fc/esc_check.h).
+#if defined(USE_GIGFLIGHT_SETUP) && defined(USE_DSHOT_TELEMETRY) && !defined(USE_ESC_CHECK)
+#define USE_ESC_CHECK
+#endif
 // They also show their raw gyro on the bench (sensors/gyro_stream.h).
 #if defined(USE_GIGFLIGHT_SETUP) && !defined(USE_GYRO_STREAM)
 #define USE_GYRO_STREAM

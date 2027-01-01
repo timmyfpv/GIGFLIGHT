@@ -161,6 +161,7 @@ COMMON_SRC = \
             drivers/serial_softserial.c \
             fc/board_setup.c \
             fc/core.c \
+            fc/esc_check.c \
             fc/gps_lap_timer.c \
             fc/rc.c \
             fc/rc_adjustments.c \

@@ -76,6 +76,7 @@
 #include "fc/board_info.h"
 #include "fc/controlrate_profile.h"
 #include "fc/board_setup.h"
+#include "fc/esc_check.h"
 #include "fc/core.h"
 #include "fc/dispatch.h"
 #include "fc/rc.h"
@@ -743,6 +744,15 @@ RAM_CODE static bool mspCommonProcessOutCommand(mspDescriptor_t srcDesc, int16_t
 #else
         sbufWriteU8(dst, 0);
 #endif
+        break;
+#endif
+
+#ifdef USE_ESC_CHECK
+    case MSP2_GIGFLIGHT_ESC_CHECK:
+        sbufWriteU8(dst, getMotorCount());
+        for (unsigned i = 0; i < getMotorCount(); i++) {
+            sbufWriteU8(dst, escCheckResult(i));
+        }
         break;
 #endif
 

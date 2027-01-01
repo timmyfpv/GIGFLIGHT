@@ -40,6 +40,7 @@
 #include "drivers/time.h"
 #include "drivers/dshot.h"
 
+#include "fc/esc_check.h"
 #include "fc/core.h"
 #include "fc/rc.h"
 #include "fc/rc_modes.h"
@@ -260,6 +261,15 @@ void renderOsdWarning(char *warningText, bool *blinking, uint8_t *displayAttr)
         }
     }
 #endif // USE_ESC_SENSOR
+
+#ifdef USE_ESC_CHECK
+    // What the ESCs found wrong with themselves, before the flight
+    if (osdWarnGetState(OSD_WARNING_ESC_FAIL) && !ARMING_FLAG(ARMED) && escCheckWarning(warningText)) {
+        *displayAttr = DISPLAYPORT_SEVERITY_WARNING;
+        *blinking = true;
+        return;
+    }
+#endif
 
 #if defined(USE_DSHOT) && defined(USE_DSHOT_TELEMETRY)
     // Show esc error
